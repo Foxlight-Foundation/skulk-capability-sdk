@@ -332,6 +332,9 @@ def this_account_sid() -> str:
     return _account_sid
 
 
+_ensure_default_token_owner()
+
+
 def _check_handle_acl(
     handle: int,
     *,

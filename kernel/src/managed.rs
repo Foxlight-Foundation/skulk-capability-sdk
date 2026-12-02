@@ -207,6 +207,39 @@ fn path(value: &str) -> Result<(), PortableError> {
     Ok(())
 }
 
+fn host_path(value: &str) -> Result<(), PortableError> {
+    if value.contains('\0') {
+        return Err(PortableError::Contract);
+    }
+    if value.starts_with('/') {
+        if value.contains('\\') || value.split('/').any(|part| matches!(part, "." | "..")) {
+            return Err(PortableError::Contract);
+        }
+        return Ok(());
+    }
+    let bytes = value.as_bytes();
+    if bytes.len() > 3
+        && bytes[0].is_ascii_alphabetic()
+        && bytes[1] == b':'
+        && matches!(bytes[2], b'\\' | b'/')
+        && !value[3..]
+            .split(['\\', '/'])
+            .any(|part| matches!(part, "" | "." | ".."))
+    {
+        return Ok(());
+    }
+    Err(PortableError::Contract)
+}
+
+fn executable_matches_entry(executable: &str, entry: &str) -> bool {
+    if executable.starts_with('/') {
+        return executable.ends_with(&format!("/{entry}"));
+    }
+    executable
+        .replace('\\', "/")
+        .ends_with(&format!("/{entry}"))
+}
+
 fn unique(values: &[Value], key: Option<&str>) -> Result<(), PortableError> {
     let mut seen = BTreeSet::new();
     for value in values {
@@ -303,14 +336,14 @@ fn manifest_semantics(profile: ManagedProfile, value: &Value) -> Result<(), Port
 
 fn startup_semantics(profile: ManagedProfile, value: &Value) -> Result<(), PortableError> {
     let executable = text(value, "executable")?;
-    path(executable)?;
+    host_path(executable)?;
     let entry = text(&value["manifest"], "executable")?;
-    if !executable.ends_with(&format!("/{entry}")) {
+    if !executable_matches_entry(executable, entry) {
         return Err(PortableError::Contract);
     }
-    path(text(value, "socket")?)?;
+    host_path(text(value, "socket")?)?;
     if !value["stream_socket"].is_null() {
-        path(text(value, "stream_socket")?)?;
+        host_path(text(value, "stream_socket")?)?;
     } else if items(&value["manifest"]["contracts"], "descriptors")?
         .iter()
         .any(|descriptor| descriptor["io_mode"] != "unary")
@@ -399,5 +432,31 @@ impl Record {
     /// Borrow immutable bytes; bindings return copies rather than native storage.
     pub fn canonical(&self) -> &[u8] {
         &self.canonical
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{executable_matches_entry, host_path};
+
+    #[test]
+    fn windows_and_posix_host_paths_reject_relative_and_dot_segments() {
+        assert!(host_path("/approved/bundle.pyz").is_ok());
+        assert!(host_path(r"C:\Users\alice\AppData\Local\Skulk\bundle.pyz").is_ok());
+        assert!(host_path("D:/a/work/node.sock").is_ok());
+        assert!(host_path("relative/bundle.pyz").is_err());
+        assert!(host_path(r"relative\bundle.pyz").is_err());
+        assert!(host_path(r"C:relative\bundle.pyz").is_err());
+        assert!(host_path(r"C:\foo\..\bundle.pyz").is_err());
+        assert!(host_path(r"C:\\bundle.pyz").is_err());
+        assert!(host_path("/approved/with\\backslash/bundle.pyz").is_err());
+        assert!(executable_matches_entry(
+            r"C:\Users\alice\artifacts\bin\worker.exe",
+            "bin/worker.exe"
+        ));
+        assert!(!executable_matches_entry(
+            r"C:\Users\alice\artifacts\other.pyz",
+            "bundle.pyz"
+        ));
     }
 }

@@ -31,11 +31,10 @@ use windows_sys::Win32::Security::Authorization::{
     SDDL_REVISION_1, SE_FILE_OBJECT,
 };
 use windows_sys::Win32::Security::{
-    ACCESS_ALLOWED_ACE, ACL, ACL_SIZE_INFORMATION, AclSizeInformation, DACL_SECURITY_INFORMATION,
-    GetAce, GetAclInformation, GetSecurityDescriptorControl, GetTokenInformation,
-    OWNER_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR, PSID, SE_DACL_PROTECTED, SECURITY_ATTRIBUTES,
-    SetTokenInformation, TOKEN_ADJUST_DEFAULT, TOKEN_OWNER, TOKEN_QUERY, TOKEN_USER, TokenOwner,
-    TokenUser,
+    ACL, ACL_SIZE_INFORMATION, AclSizeInformation, DACL_SECURITY_INFORMATION, GetAclInformation,
+    GetSecurityDescriptorControl, GetTokenInformation, IsValidSid, OWNER_SECURITY_INFORMATION,
+    PSECURITY_DESCRIPTOR, PSID, SE_DACL_PROTECTED, SECURITY_ATTRIBUTES, SetTokenInformation,
+    TOKEN_ADJUST_DEFAULT, TOKEN_OWNER, TOKEN_QUERY, TOKEN_USER, TokenOwner, TokenUser,
 };
 use windows_sys::Win32::Storage::FileSystem::{
     BY_HANDLE_FILE_INFORMATION, CreateDirectoryW, CreateFileW, FILE_APPEND_DATA,
@@ -268,26 +267,47 @@ fn is_handle_owner_only(raw_handle: RawHandle) -> bool {
     {
         return false;
     }
-    for idx in 0..size_info.AceCount {
-        let mut ace_ptr: *mut std::ffi::c_void = ptr::null_mut();
-        if unsafe { GetAce(dacl, idx, &mut ace_ptr) } == FALSE || ace_ptr.is_null() {
+    if !(8..=65_536).contains(&size_info.AclBytesInUse) {
+        return false;
+    }
+    let acl_len = size_info.AclBytesInUse as usize;
+    let acl_bytes = unsafe { std::slice::from_raw_parts(dacl.cast::<u8>(), acl_len) }.to_vec();
+    let mut offset = 8usize;
+    for _ in 0..size_info.AceCount {
+        let Some(header) = acl_bytes.get(offset..offset + 4) else {
+            return false;
+        };
+        let ace_type = header[0];
+        let ace_size = usize::from(u16::from_le_bytes([header[2], header[3]]));
+        if ace_size < 8 || offset.saturating_add(ace_size) > acl_bytes.len() {
             return false;
         }
-        let ace_type = unsafe { *(ace_ptr.cast::<u8>()) };
         if ace_type == ACCESS_DENIED_ACE_TYPE_U8 {
+            offset += ace_size;
             continue;
         }
-        if ace_type != ACCESS_ALLOWED_ACE_TYPE_U8 {
+        if ace_type != ACCESS_ALLOWED_ACE_TYPE_U8 || ace_size < 16 {
             return false;
         }
-        let allowed_ace = unsafe { &*(ace_ptr.cast::<ACCESS_ALLOWED_ACE>()) };
-        let trustee_sid: PSID = (&raw const allowed_ace.SidStart).cast_mut().cast();
+        let Some(sid_slice) = acl_bytes.get(offset + 8..offset + ace_size) else {
+            return false;
+        };
+        let sub_authorities = usize::from(sid_slice[1]);
+        if 8usize.saturating_add(sub_authorities.saturating_mul(4)) > sid_slice.len() {
+            return false;
+        }
+        let mut sid_copy = sid_slice.to_vec();
+        let trustee_sid: PSID = sid_copy.as_mut_ptr().cast();
+        if unsafe { IsValidSid(trustee_sid) } == FALSE {
+            return false;
+        }
         let Ok(trustee) = (unsafe { sid_to_string(trustee_sid) }) else {
             return false;
         };
         if trustee != expected_sid && trustee != SYSTEM_SID {
             return false;
         }
+        offset += ace_size;
     }
     true
 }

@@ -43,7 +43,9 @@ def installation(
     secure_directory(vault / "versions")
     database = vault / "credentials.db"
     os.close(open_private_create(database, exclusive=True))
-    with sqlite3.connect(database) as connection:
+    import contextlib
+
+    with contextlib.closing(sqlite3.connect(database)) as connection, connection:
         connection.executescript(
             "CREATE TABLE aliases (reference TEXT PRIMARY KEY,digest TEXT NOT NULL);"
             "CREATE TABLE versions (reference TEXT,digest TEXT,entry TEXT,"
@@ -89,11 +91,16 @@ def installation(
 
 def replace(selection: CredentialSelection, content: bytes) -> str:
     """Make an immutable backend version and switch its synthetic alias atomically."""
+    import contextlib
+
     root = Path(selection.root)
     entry = uuid4().hex
     digest = hashlib.sha256(content).hexdigest()
     atomic_private(root / "versions" / entry, content)
-    with sqlite3.connect(root / "credentials.db") as connection:
+    with (
+        contextlib.closing(sqlite3.connect(root / "credentials.db")) as connection,
+        connection,
+    ):
         connection.execute(
             "INSERT OR REPLACE INTO versions VALUES (?,?,?)",
             ("api-token", digest, entry),
@@ -108,6 +115,8 @@ def test_public_reader_observes_rotation_and_optional_retirement(
     tmp_path: Path,
 ) -> None:
     """Active aliases change without rewriting or forgetting old versions."""
+    import contextlib
+
     reader, selection = installation(tmp_path, required=False)
     assert reader.read("api-token") is None
     first_entry = replace(selection, b"first-synthetic-token")
@@ -117,7 +126,12 @@ def test_public_reader_observes_rotation_and_optional_retirement(
     replace(selection, b"replacement-token")
     value = reader.read("api-token")
     assert value is not None and value.get_secret_value() == b"replacement-token"
-    with sqlite3.connect(Path(selection.root) / "credentials.db") as connection:
+    with (
+        contextlib.closing(
+            sqlite3.connect(Path(selection.root) / "credentials.db")
+        ) as connection,
+        connection,
+    ):
         connection.execute("DELETE FROM aliases")
     assert reader.read("api-token") is None
     assert (
@@ -212,9 +226,16 @@ def test_broken_alias_join_is_not_an_unconfigured_optional_input(
     tmp_path: Path,
 ) -> None:
     """A dangling selected alias is corruption, not permission to send anonymously."""
+    import contextlib
+
     reader, selection = installation(tmp_path, required=False)
     replace(selection, b"token")
-    with sqlite3.connect(Path(selection.root) / "credentials.db") as connection:
+    with (
+        contextlib.closing(
+            sqlite3.connect(Path(selection.root) / "credentials.db")
+        ) as connection,
+        connection,
+    ):
         connection.execute("DELETE FROM versions")
     with pytest.raises(CredentialUnavailable):
         reader.read("api-token")

@@ -27,8 +27,8 @@
     },
     "skulk_capability_sdk/_windows_platform.py": {
       "adjustment": "Public cross-platform Windows/POSIX file custody and local IPC; no private host/provider source or imports",
-      "exported_sha256": "8bea18ebb0be0ffa1c99eb4635ed2ba5c51464d9177e27b6c9775934bed00988",
-      "source_sha256": "8bea18ebb0be0ffa1c99eb4635ed2ba5c51464d9177e27b6c9775934bed00988"
+      "exported_sha256": "5ea9e36be81be4cf77ba7ffda21c4bcb4d5156afae5532db758ef8d2a7126e5a",
+      "source_sha256": "5ea9e36be81be4cf77ba7ffda21c4bcb4d5156afae5532db758ef8d2a7126e5a"
     },
     "skulk_capability_sdk/application.py": {
       "adjustment": "Public terminal-publication custody fix; no owner/provider source or contract changes",
@@ -110,7 +110,7 @@
     },
     "tests/test_credential_reader.py": {
       "adjustment": "Standalone-package import grouping only",
-      "exported_sha256": "98e70aad754fcc7a3e929cd5ee0e0a184c0a1d4473c63121fa515466751be844",
+      "exported_sha256": "6a2d7c748ac89152cf8d1b8bef150223bdcd5a48bc618fe3f57ceb9dece90363",
       "source_sha256": "2a9a46bd2787e6c943e8958cbe8eebee09227074d1282116f151991ca642cfe2"
     },
     "tests/test_serving.py": {

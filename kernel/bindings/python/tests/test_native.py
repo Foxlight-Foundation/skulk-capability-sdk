@@ -74,6 +74,8 @@ def test_builtin_subclass_values_keep_legacy_encoding() -> None:
 
 
 def test_legacy_journal_recovery_fences_rollback_and_lock(tmp_path: Path) -> None:
+    import contextlib
+
     from skulk_capability_sdk.storage import (
         HostLock,
         open_private_create,
@@ -84,7 +86,7 @@ def test_legacy_journal_recovery_fences_rollback_and_lock(tmp_path: Path) -> Non
     secure_directory(state_dir)
     path = state_dir / "operations.sqlite"
     os.close(open_private_create(path, exclusive=True))
-    with sqlite3.connect(path) as db:
+    with contextlib.closing(sqlite3.connect(path)) as db, db:
         db.executescript((FIXTURES / "sdk-0.4.0-journal.sql").read_text())
     journal = native.NativeJournal(
         str(path), '{"max_queued":8,"retain":4,"reservations":64}', 2000

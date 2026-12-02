@@ -28,6 +28,7 @@ from skulk_capability_sdk.storage import (
 
 def provision(root: Path) -> tuple[Path, Path]:
     """Create independent synthetic owner storage, never a host implementation."""
+    import contextlib
     import os
 
     secure_directory(root)
@@ -36,7 +37,7 @@ def provision(root: Path) -> tuple[Path, Path]:
     secure_directory(vault / "versions")
     db_path = vault / "credentials.db"
     os.close(open_private_create(db_path, exclusive=True))
-    with sqlite3.connect(db_path) as connection:
+    with contextlib.closing(sqlite3.connect(db_path)) as connection, connection:
         connection.executescript(
             "CREATE TABLE aliases (reference TEXT PRIMARY KEY,digest TEXT NOT NULL);"
             "CREATE TABLE versions (reference TEXT,digest TEXT,entry TEXT,"
@@ -54,7 +55,12 @@ def provision(root: Path) -> tuple[Path, Path]:
 
 def replace(vault: Path, reference: str, value: bytes | None) -> None:
     """Rotate or retire one synthetic alias without deleting immutable versions."""
-    with sqlite3.connect(vault / "credentials.db") as connection:
+    import contextlib
+
+    with (
+        contextlib.closing(sqlite3.connect(vault / "credentials.db")) as connection,
+        connection,
+    ):
         if value is None:
             connection.execute("DELETE FROM aliases WHERE reference=?", (reference,))
             return

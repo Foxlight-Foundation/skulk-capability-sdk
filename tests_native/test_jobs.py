@@ -3,7 +3,7 @@
 import asyncio
 import json
 from collections.abc import AsyncGenerator, Generator
-from contextlib import asynccontextmanager, contextmanager
+from contextlib import asynccontextmanager, closing, contextmanager
 from pathlib import Path
 from uuid import uuid4
 
@@ -579,7 +579,7 @@ async def test_origin_metadata_retains_native_journal_growth_limit(
             raise AssertionError("metadata database exceeded its quota")
         assert accepted > 0 and len(backend.submissions) == accepted
         assert path.stat().st_size <= ceiling
-        with sqlite3.connect(path) as connection:
+        with closing(sqlite3.connect(path)) as connection, connection:
             assert connection.execute("PRAGMA integrity_check").fetchone() == ("ok",)
         await peer.health()
     monkeypatch.undo()
@@ -627,7 +627,10 @@ async def test_rejected_starts_do_not_exhaust_caller_identity_capacity(
                 },
             )
             assert frame["error"] is not None
-        with sqlite3.connect(folder / "origins.sqlite") as connection:
+        with (
+            closing(sqlite3.connect(folder / "origins.sqlite")) as connection,
+            connection,
+        ):
             assert connection.execute(
                 "SELECT count(*) FROM native_job_origins"
             ).fetchone() == (2,)
@@ -656,7 +659,10 @@ async def test_restart_reclaims_only_unreserved_origin_metadata(tmp_path: Path) 
             descriptors=spec.descriptors(),
             operations=OperationBounds().model_dump(mode="json"),
         ) as peer:
-            with sqlite3.connect(folder / "origins.sqlite") as connection:
+            with (
+                closing(sqlite3.connect(folder / "origins.sqlite")) as connection,
+                connection,
+            ):
                 if first:
                     connection.execute(
                         "INSERT INTO native_job_origins VALUES (?,?,?,?)",
@@ -788,7 +794,10 @@ async def test_cancel_during_origin_allocation_cannot_submit_later(
             release.set()
         frame, _ = await asyncio.wait_for(peer.receive(), 3)
         assert frame["error"] == "cancelled"
-        with sqlite3.connect(folder / "origins.sqlite") as connection:
+        with (
+            closing(sqlite3.connect(folder / "origins.sqlite")) as connection,
+            connection,
+        ):
             assert connection.execute(
                 "SELECT count(*) FROM native_job_origins"
             ).fetchone() == (0,)
@@ -862,7 +871,7 @@ async def test_initialized_job_state_is_never_recreated(
     elif damage in {"empty", "corrupt"}:
         path.write_bytes(b"" if damage == "empty" else b"not a database")
     else:
-        with sqlite3.connect(path) as connection:
+        with closing(sqlite3.connect(path)) as connection, connection:
             connection.execute(
                 "UPDATE native_job_binding SET binding_digest='different'"
             )

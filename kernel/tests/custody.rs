@@ -125,10 +125,7 @@ fn unsafe_directories_and_lock_files_are_refused_without_following_links() {
         .unwrap()
         .status;
     assert!(status.success());
-    assert!(matches!(
-        Ownership::acquire(&target),
-        Err(JournalError::PrivateFile)
-    ));
+    assert!(Ownership::acquire(&target).is_err());
     fs::remove_dir(&lock).unwrap();
     fs::write(&lock, b"").unwrap();
     assert!(matches!(

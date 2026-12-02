@@ -6,21 +6,25 @@ runtime transport/file seams (`utils/_runtime_files_windows.py` and
 """
 
 # ruff: noqa: E402
+from __future__ import annotations
+
 import sys
 
 assert sys.platform == "win32"
 
-import asyncio
 import ctypes
 import ctypes.wintypes as wt
 import errno
 import msvcrt
 import os
 import stat
-from asyncio import windows_utils
 from collections.abc import Awaitable, Callable
 from pathlib import Path
-from typing import Protocol, cast, final
+from typing import TYPE_CHECKING, Protocol, cast, final
+
+if TYPE_CHECKING:
+    import asyncio
+    from asyncio import windows_utils
 
 type ClientConnected = Callable[
     [asyncio.StreamReader, asyncio.StreamWriter], Awaitable[None] | None
@@ -646,6 +650,8 @@ class _ProactorLoop(Protocol):
 
 
 def _proactor_loop() -> _ProactorLoop:
+    import asyncio
+
     loop = asyncio.get_running_loop()
     if not isinstance(loop, asyncio.ProactorEventLoop):
         raise RuntimeError("local endpoints need the proactor event loop")
@@ -684,6 +690,9 @@ async def open_local_connection(
     endpoint: str | Path, *, limit: int = 65536
 ) -> tuple[asyncio.StreamReader, asyncio.StreamWriter]:
     """Connect to an account-private named pipe at identification QoS."""
+    import asyncio
+    from asyncio import windows_utils
+
     name = pipe_name(endpoint)
     loop = _proactor_loop()
     delay = _BUSY_RETRY_FIRST_SECONDS
@@ -743,6 +752,8 @@ class PipeServer:
         self._next: windows_utils.PipeHandle | None = self._instance(first=True)
 
     def _instance(self, *, first: bool) -> windows_utils.PipeHandle | None:
+        from asyncio import windows_utils
+
         if self._name is None:
             return None
         sid = this_account_sid()
@@ -783,6 +794,8 @@ class PipeServer:
         return pipe
 
     def start(self) -> None:
+        import asyncio
+
         asyncio.get_running_loop().call_soon(self._accept)
 
     def _drop(self, pipe: windows_utils.PipeHandle | None) -> None:
@@ -793,6 +806,8 @@ class PipeServer:
     def _accept(
         self, accepted: asyncio.Future[windows_utils.PipeHandle] | None = None
     ) -> None:
+        import asyncio
+
         loop = asyncio.get_running_loop()
         pipe: windows_utils.PipeHandle | None = None
         try:
@@ -851,7 +866,7 @@ class PipeServer:
     async def wait_closed(self) -> None:
         return
 
-    async def __aenter__(self) -> "PipeServer":
+    async def __aenter__(self) -> PipeServer:
         return self
 
     async def __aexit__(self, *_: object) -> None:

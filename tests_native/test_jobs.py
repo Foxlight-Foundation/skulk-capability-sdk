@@ -514,9 +514,9 @@ async def test_actual_job_process_crash_never_resubmits_an_uncertain_create(
         )
         assert frame["error"] is None
         assert app.process is not None and app.process.stdout is not None
-        assert await asyncio.wait_for(app.process.stdout.readline(), 3) == (
-            b"synthetic effect accepted\n"
-        )
+        assert (await asyncio.wait_for(app.process.stdout.readline(), 3)).rstrip(
+            b"\r\n"
+        ) == b"synthetic effect accepted"
         assert len((folder / "backend-effects").read_bytes().splitlines()) == 1
         assert app.process is not None
         app.crash_expected = True

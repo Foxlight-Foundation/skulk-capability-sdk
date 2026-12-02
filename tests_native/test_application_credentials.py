@@ -182,8 +182,12 @@ async def test_installed_sdk_child_reads_rotation_retirement_and_restart(
     tmp_path: Path,
 ) -> None:
     """An actual separately launched public SDK process observes owner-store changes."""
+    import importlib.metadata
     import os
     import sys
+
+    native_distribution = importlib.metadata.distribution("skulk-capability-kernel")
+    native_directory = Path(str(native_distribution.locate_file(""))).resolve()
 
     class ProcessApplication:
         """Own one real child until compiled shutdown or forced cleanup completes."""
@@ -192,15 +196,32 @@ async def test_installed_sdk_child_reads_rotation_retirement_and_restart(
             """Pass startup only on its protected inherited descriptor, then reap."""
             process: asyncio.subprocess.Process | None = None
             try:
-                process = await asyncio.create_subprocess_exec(
-                    sys.executable,
-                    "-I",
-                    str(Path(__file__).parent / "fixtures/credential_application.py"),
-                    str(configuration_descriptor),
-                    pass_fds=(configuration_descriptor,),
-                    stdout=asyncio.subprocess.DEVNULL,
-                    stderr=asyncio.subprocess.DEVNULL,
-                )
+                if sys.platform == "win32":
+                    process = await asyncio.create_subprocess_exec(
+                        sys.executable,
+                        "-I",
+                        str(
+                            Path(__file__).parent / "fixtures/credential_application.py"
+                        ),
+                        "0",
+                        str(native_directory),
+                        stdin=configuration_descriptor,
+                        stdout=asyncio.subprocess.DEVNULL,
+                        stderr=asyncio.subprocess.DEVNULL,
+                    )
+                else:
+                    process = await asyncio.create_subprocess_exec(
+                        sys.executable,
+                        "-I",
+                        str(
+                            Path(__file__).parent / "fixtures/credential_application.py"
+                        ),
+                        str(configuration_descriptor),
+                        str(native_directory),
+                        pass_fds=(configuration_descriptor,),
+                        stdout=asyncio.subprocess.DEVNULL,
+                        stderr=asyncio.subprocess.DEVNULL,
+                    )
                 assert await process.wait() == 0
             finally:
                 os.close(configuration_descriptor)

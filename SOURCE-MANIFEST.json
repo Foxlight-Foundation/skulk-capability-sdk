@@ -17,8 +17,8 @@
     },
     "skulk_capability_sdk/_invocation_discovery.py": {
       "adjustment": "Public stable 0.7.0 feature admission alongside issued cohorts; exact execution contracts and host authority unchanged",
-      "exported_sha256": "f4de846c47399917277f931087dc194c2a115cb213e0b18b4298fac5e28492e1",
-      "source_sha256": "f4de846c47399917277f931087dc194c2a115cb213e0b18b4298fac5e28492e1"
+      "exported_sha256": "e6f86fe4d8656e3df4dec9e61602ed079f8af59a7accb8568a5e687a7cdb0eda",
+      "source_sha256": "e6f86fe4d8656e3df4dec9e61602ed079f8af59a7accb8568a5e687a7cdb0eda"
     },
     "skulk_capability_sdk/_local_ipc.py": {
       "adjustment": "Public cross-platform Windows/POSIX file custody and local IPC; no private host/provider source or imports",

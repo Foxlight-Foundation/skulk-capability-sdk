@@ -119,7 +119,9 @@ async def test_real_process_death_releases_fence_without_deleting_state(
     )
     try:
         assert child.stdout is not None
-        assert await asyncio.wait_for(child.stdout.readline(), 5) == b"held\n"
+        assert (await asyncio.wait_for(child.stdout.readline(), 5)).rstrip(
+            b"\r\n"
+        ) == b"held"
         with pytest.raises(OSError):
             HostLock(directory)
         child.kill()

@@ -74,7 +74,11 @@ async def query(
             metadata = await reader.readexactly(size)
             body_size = native.discovery_payload_size(metadata.decode())
             body = await reader.readexactly(body_size)
-            if await reader.read(1):
+            try:
+                trailing = await reader.read(1)
+            except BrokenPipeError:
+                trailing = b""
+            if trailing:
                 raise DiscoveryError("invalid_directory")
             check()
             error, body = native.discovery_response(

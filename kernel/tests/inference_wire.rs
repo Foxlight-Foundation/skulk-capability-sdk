@@ -1,5 +1,4 @@
 //! Explicit new wire identity, raw-body binding and independent partial-I/O clocks.
-#![cfg(unix)]
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use skulk_capability_kernel::{

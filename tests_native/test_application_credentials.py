@@ -19,22 +19,29 @@ from skulk_capability_sdk.application import (
     Invocation,
 )
 from skulk_capability_sdk.credentials import CredentialSelection, CredentialUnavailable
-from skulk_capability_sdk.storage import atomic_private, secure_directory
+from skulk_capability_sdk.storage import (
+    atomic_private,
+    open_private_create,
+    secure_directory,
+)
 
 
 def provision(root: Path) -> tuple[Path, Path]:
     """Create independent synthetic owner storage, never a host implementation."""
+    import os
+
     secure_directory(root)
     vault = root / "vault"
     secure_directory(vault)
     secure_directory(vault / "versions")
-    with sqlite3.connect(vault / "credentials.db") as connection:
+    db_path = vault / "credentials.db"
+    os.close(open_private_create(db_path, exclusive=True))
+    with sqlite3.connect(db_path) as connection:
         connection.executescript(
             "CREATE TABLE aliases (reference TEXT PRIMARY KEY,digest TEXT NOT NULL);"
             "CREATE TABLE versions (reference TEXT,digest TEXT,entry TEXT,"
             "PRIMARY KEY(reference,digest));"
         )
-    (vault / "credentials.db").chmod(0o600)
     selection = root / "selection.json"
     atomic_private(
         selection,

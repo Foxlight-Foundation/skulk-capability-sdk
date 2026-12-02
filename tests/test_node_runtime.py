@@ -77,12 +77,25 @@ def test_measured_runtime_files_refuse_unsafe_custody(
     tmp_path: Path, kind: str
 ) -> None:
     """Special files refuse before blocking reads or selection can execute anything."""
+    import sys
+
+    if sys.platform == "win32" and kind in {"fifo", "public-write", "not-executable"}:
+        pytest.skip("POSIX mode/FIFO check is not applicable on Windows")
     path = tmp_path / "program"
     if kind == "symlink":
-        target = tmp_path / "target"
-        target.write_bytes(b"abc")
-        path.symlink_to(target)
-    elif kind == "fifo":
+        if sys.platform == "win32":
+            target_dir = tmp_path / "target_dir"
+            target_dir.mkdir()
+            import subprocess
+
+            subprocess.run(
+                ["cmd", "/c", "mklink", "/J", str(path), str(target_dir)], check=True
+            )
+        else:
+            target = tmp_path / "target"
+            target.write_bytes(b"abc")
+            path.symlink_to(target)
+    elif kind == "fifo" and sys.platform != "win32":
         os.mkfifo(path, mode=0o600)
     else:
         path.write_bytes(b"abc")
@@ -108,6 +121,12 @@ def test_selected_python_link_measures_actual_target_without_resolving_venv(
     tmp_path: Path,
 ) -> None:
     """Venv selection preserves its path while applying regular-file/hash checks."""
+    import sys
+
+    if sys.platform == "win32":
+        pytest.skip(
+            "Windows venvs use launcher copies rather than interpreter symlinks"
+        )
     target, selected = tmp_path / "interpreter", tmp_path / "python"
     target.write_bytes(b"synthetic interpreter")
     target.chmod(0o755)
@@ -128,6 +147,10 @@ def test_selected_application_verifies_all_declared_assets_before_import(
     tmp_path: Path, damage: str
 ) -> None:
     """Verified entry bytes alone cannot conceal a changed dependency or tree escape."""
+    import sys
+
+    if sys.platform == "win32":
+        pytest.skip("Node application asset custody is POSIX-only")
     spec = application()
     root = tmp_path / "lib/python3.13/site-packages" / spec.namespace
     for item in spec.files:

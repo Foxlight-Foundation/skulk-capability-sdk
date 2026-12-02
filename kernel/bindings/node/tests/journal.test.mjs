@@ -1,16 +1,17 @@
 import assert from 'node:assert/strict';
-import {mkdtempSync, chmodSync, rmSync} from 'node:fs';
+import {mkdtempSync, rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createRequire} from 'node:module';
 import {spawnSync} from 'node:child_process';
 import {test} from 'node:test';
+import {fileURLToPath} from 'node:url';
 const {NativeJournal, canonicalJson} = createRequire(import.meta.url)('../dist/kernel.node');
 const digest = 'a'.repeat(64);
 
 test('native journal rollback, replay, recovery, ownership and close', () => {
-  const root = mkdtempSync(join(tmpdir(), 'skulk-native-')); chmodSync(root, 0o700);
-  const path = join(root, 'operations.sqlite');
+  const root = mkdtempSync(join(tmpdir(), 'skulk-native-'));
+  const path = join(root, 'state', 'operations.sqlite');
   let first; let second;
   try {
     for (const time of [0.5, NaN, Infinity, -1, 2**53]) {
@@ -50,16 +51,16 @@ test('Node reopens the real 0.4.0 fixture and Python reads its observations', ()
   // The loaded Node addon never invokes a runtime helper process.
   const python = process.env.SKULK_NATIVE_TEST_PYTHON;
   assert.ok(python, 'qualification must provide the frozen test interpreter');
-  const root = mkdtempSync(join(tmpdir(), 'skulk-cross-language-')); chmodSync(root, 0o700);
-  const path = join(root, 'operations.sqlite');
-  const fixture = new URL('../../../../tests/fixtures/author-baseline/sdk-0.4.0-journal.sql', import.meta.url);
+  const root = mkdtempSync(join(tmpdir(), 'skulk-cross-language-'));
+  const path = join(root, 'state', 'operations.sqlite');
+  const fixture = fileURLToPath(new URL('../../../../tests/fixtures/author-baseline/sdk-0.4.0-journal.sql', import.meta.url));
   const invokePython = (program, args = []) => {
     const result = spawnSync(python, ['-c', program, path, ...args], {encoding: 'utf8', timeout: 10000});
     assert.equal(result.status, 0, result.stderr);
   };
   let journal;
   try {
-    invokePython('import pathlib,sqlite3,sys\np=pathlib.Path(sys.argv[1])\nwith sqlite3.connect(p) as db: db.executescript(pathlib.Path(sys.argv[2]).read_text())\np.chmod(0o600)', [fixture.pathname]);
+    invokePython('import os,pathlib,sqlite3,sys\nfrom skulk_capability_sdk.storage import open_private_create,secure_directory\np=pathlib.Path(sys.argv[1])\nsecure_directory(p.parent)\nos.close(open_private_create(p,exclusive=True))\nwith sqlite3.connect(p) as db: db.executescript(pathlib.Path(sys.argv[2]).read_text())', [fixture]);
     journal = new NativeJournal(path, '{"max_queued":8,"retain":4,"reservations":64}', 2000);
     const call = (method, fields = {}) => JSON.parse(journal.transact(JSON.stringify({method, scope: 'legacy-scope', now: 2000, ...fields})));
     assert.equal(call('status', {operation_id: 'accepted'}).backend_reference, 'synthetic-backend-job');

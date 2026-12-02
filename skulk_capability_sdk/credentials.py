@@ -16,7 +16,6 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal, cast, final
-from urllib.parse import quote
 
 from pydantic import Field, SecretBytes, TypeAdapter
 
@@ -60,6 +59,12 @@ class _Entry(Contract):
 def _existing_directory(path: Path) -> None:
     # A reader must not call the provisioning helper: the directory can vanish
     # between an existence check and mkdir, which would recreate retired state.
+    if sys.platform == "win32":
+        from . import _windows_platform
+
+        if not _windows_platform.is_existing_private_directory(path):
+            raise CredentialUnavailable("Selected credential storage is unavailable")
+        return
     info = path.lstat()
     if (
         not stat.S_ISDIR(info.st_mode)
@@ -70,6 +75,18 @@ def _existing_directory(path: Path) -> None:
 
 
 def _private_database(path: Path) -> None:
+    if sys.platform == "win32":
+        from . import _windows_platform
+
+        descriptor = _windows_platform.open_private_file(path, create=False)
+        try:
+            if os.fstat(descriptor).st_size > 128 * 1024**2:
+                raise CredentialUnavailable(
+                    "Selected credential journal is unavailable"
+                )
+        finally:
+            os.close(descriptor)
+        return
     descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     try:
         info = os.fstat(descriptor)
@@ -93,6 +110,8 @@ def _helper_command() -> list[str]:
 
 
 def _native(selection: CredentialSelection, entry: str) -> bytes:
+    if sys.platform == "win32":
+        raise CredentialUnavailable("Selected native credential backend is unavailable")
     environment = {"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8"}
     if sys.platform == "linux":
         environment["DBUS_SESSION_BUS_ADDRESS"] = (
@@ -238,12 +257,14 @@ def _read_selected(
         _existing_directory(root)
         path = root / "credentials.db"
         _private_database(path)
+        if sys.platform == "win32":
+            uri = f"{path.as_uri()}?mode=ro"
+        else:
+            from urllib.parse import quote
+
+            uri = "file:" + quote(str(path), safe="/") + "?mode=ro"
         with contextlib.closing(
-            sqlite3.connect(
-                "file:" + quote(str(path), safe="/") + "?mode=ro",
-                uri=True,
-                timeout=2,
-            )
+            sqlite3.connect(uri, uri=True, timeout=2)
         ) as connection:
             row = cast(
                 tuple[object, ...] | None,

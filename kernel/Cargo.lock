@@ -1155,6 +1155,7 @@ dependencies = [
  "thiserror",
  "tokio",
  "unicode-normalization",
+ "windows-sys",
 ]
 
 [[package]]

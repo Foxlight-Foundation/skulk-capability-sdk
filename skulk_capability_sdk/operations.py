@@ -28,6 +28,7 @@ import asyncio
 import hashlib
 import json
 import os
+import sys
 import time
 from collections.abc import Awaitable, Callable
 from pathlib import Path
@@ -821,7 +822,12 @@ class OperationLogs:
     def __init__(self, directory: Path, bounds: OperationBounds) -> None:
         self.directory = directory
         self.bounds = bounds
-        directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+        if sys.platform == "win32":
+            from . import _windows_platform
+
+            _windows_platform.secure_directory(directory)
+        else:
+            directory.mkdir(mode=0o700, parents=True, exist_ok=True)
 
     def _path(self, operation_id: str, scope: str) -> Path:
         # A digest keeps distinct keys distinct: a character map would fold
@@ -838,18 +844,25 @@ class OperationLogs:
         try:
             # The entry is opened without following links, so a planted link
             # under a predictable log name cannot redirect the append.
-            descriptor = os.open(
-                path,
-                os.O_WRONLY | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW,
-                0o600,
-            )
+            if sys.platform == "win32":
+                from . import _windows_platform
+
+                descriptor = _windows_platform.open_private_file(
+                    path, create=True, append=True
+                )
+            else:
+                descriptor = os.open(
+                    path,
+                    os.O_WRONLY | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW,
+                    0o600,
+                )
             try:
                 if os.fstat(descriptor).st_size + len(encoded) > self.bounds.log_bytes:
                     return
                 os.write(descriptor, encoded)
             finally:
                 os.close(descriptor)
-        except OSError:
+        except (OSError, ValueError):
             return
 
     def retire(self, operation_id: str, scope: str = "") -> None:
@@ -870,8 +883,13 @@ class OperationLogs:
                 text="",
             )
         try:
-            descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
-        except OSError:
+            if sys.platform == "win32":
+                from . import _windows_platform
+
+                descriptor = _windows_platform.open_private_file(path, create=False)
+            else:
+                descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+        except (OSError, ValueError):
             # A link (or a vanished file) reads as an empty log.
             return OperationLog(
                 operation_id=operation_id,

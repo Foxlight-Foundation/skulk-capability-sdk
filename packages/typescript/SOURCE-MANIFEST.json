@@ -9,7 +9,7 @@
     "src/capabilities.ts": "26e2dc0cd7a6b43c6f8443258ced962a91573d878e79bd45fc3bc973774b47ee",
     "src/cohort.ts": "b68fd4dac03f89348375b4166c139d02a4288c1100abe5a0fcd4dfed69be30f4",
     "src/contracts.ts": "b454156f3333c5e339a922d35b9518a567191eec349c27c72c4ad18db6a1f9d5",
-    "src/credential-cohort.ts": "d4fa9a27f6176af15284152fabee03bc7cd68347f1f93e3160c287f94721594b",
+    "src/credential-cohort.ts": "62ddb72691b9dfeffadaecdd6cec694e169bbeaa5afcd72dedf67831a2b7ffd8",
     "src/credentials.ts": "3bcbebe46b6f0cc8682988e3f98e1f9ddba2bd2d975f97fd53deaf7b80158cbe",
     "src/discovery.ts": "3c93a0a1c32099e22a6cdc9e5bd82b0b90718938a92e20c83743a2ea6c25c938",
     "src/index.ts": "50540920d483c68523880865977bb50bf798aec2a35381ea3859b1999bcbc5db",

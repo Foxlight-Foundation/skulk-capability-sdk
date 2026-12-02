@@ -4,7 +4,10 @@
 //! Recovery never submits work. Accepted and uncertain jobs retain their identity
 //! and remain visible for reconciliation; pruning cannot erase that obligation.
 
-use std::fs::{self, DirBuilder, File, OpenOptions, TryLockError};
+use std::fs::File;
+#[cfg(unix)]
+use std::fs::{self, DirBuilder, OpenOptions, TryLockError};
+#[cfg(unix)]
 use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -243,6 +246,8 @@ impl Journal {
         let resolved = parent
             .canonicalize()?
             .join(self.path.file_name().ok_or(JournalError::PrivateFile)?);
+        #[cfg(windows)]
+        let resolved = crate::windows_os::strip_verbatim_prefix(resolved);
         private_file(&resolved, MAX_DATABASE_BYTES)?;
         // SQLite reopens the path; NOFOLLOW also protects that second open.
         let flags = OpenFlags::SQLITE_OPEN_READ_WRITE
@@ -708,6 +713,24 @@ impl Ownership {
     }
 }
 
+#[doc(hidden)]
+pub fn ensure_private_file(path: &Path) -> Result<File> {
+    if let Some(parent) = path.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        private_directory(parent)?;
+    }
+    private_file(path, MAX_DATABASE_BYTES)
+}
+
+#[cfg(windows)]
+impl Drop for Ownership {
+    fn drop(&mut self) {
+        crate::windows_os::unlock_exclusive(&self._file);
+    }
+}
+
+#[cfg(unix)]
 fn acquire_directory_file(directory: &Path) -> Result<Ownership> {
     let file = private_file(&directory.join("supervisor.lock"), MAX_DATABASE_BYTES)?;
     let deadline = Instant::now() + Duration::from_secs(2);
@@ -723,6 +746,23 @@ fn acquire_directory_file(directory: &Path) -> Result<Ownership> {
     }
 }
 
+#[cfg(windows)]
+fn acquire_directory_file(directory: &Path) -> Result<Ownership> {
+    let file = private_file(&directory.join("supervisor.lock"), MAX_DATABASE_BYTES)?;
+    let deadline = Instant::now() + Duration::from_secs(2);
+    loop {
+        if crate::windows_os::try_lock_exclusive(&file)? {
+            return Ok(Ownership { _file: file });
+        }
+        if Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(5));
+        } else {
+            return Err(JournalError::Busy);
+        }
+    }
+}
+
+#[cfg(unix)]
 pub(crate) fn private_directory(path: &Path) -> Result<()> {
     DirBuilder::new().recursive(true).mode(0o700).create(path)?;
     let info = fs::symlink_metadata(path)?;
@@ -735,6 +775,12 @@ pub(crate) fn private_directory(path: &Path) -> Result<()> {
     Ok(())
 }
 
+#[cfg(windows)]
+pub(crate) fn private_directory(path: &Path) -> Result<()> {
+    crate::windows_os::private_directory(path)
+}
+
+#[cfg(unix)]
 pub(crate) fn private_file(path: &Path, limit: u64) -> Result<File> {
     let mut options = OpenOptions::new();
     options
@@ -760,6 +806,11 @@ pub(crate) fn private_file(path: &Path, limit: u64) -> Result<File> {
         return Err(JournalError::FileSize);
     }
     Ok(file)
+}
+
+#[cfg(windows)]
+pub(crate) fn private_file(path: &Path, limit: u64) -> Result<File> {
+    crate::windows_os::open_private_file(path, Some(limit), true, true, false)
 }
 
 fn object_json(value: &str) -> Result<String> {
@@ -816,16 +867,14 @@ fn submission(value: &str) -> bool {
     matches!(value, "pending" | "uncertain" | "accepted")
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod quota_tests {
     use super::*;
-    use std::os::unix::fs::PermissionsExt;
 
     #[test]
     fn sqlite_capacity_failure_rolls_back_without_poisoning_retained_state() {
         let root = tempfile::tempdir().unwrap();
-        std::fs::set_permissions(root.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
-        let path = root.path().join("operations.sqlite");
+        let path = root.path().join("state").join("operations.sqlite");
         let mut journal = Journal::open(&path, Bounds::default(), 100).unwrap();
         let digest = codec::input_digest("scope", "{}").unwrap();
         journal

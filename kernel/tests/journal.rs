@@ -1,16 +1,18 @@
-#![cfg(unix)]
-
 use std::fs;
+#[cfg(unix)]
 use std::os::unix::fs::{PermissionsExt, symlink};
+use std::path::PathBuf;
 
 use rusqlite::Connection;
 use skulk_capability_kernel::codec;
-use skulk_capability_kernel::journal::{Bounds, Journal, JournalError, Reservation, Update};
+use skulk_capability_kernel::journal::{
+    Bounds, Journal, JournalError, Reservation, Update, ensure_private_file,
+};
 
-fn private_root() -> tempfile::TempDir {
+fn private_root() -> (tempfile::TempDir, PathBuf) {
     let root = tempfile::tempdir().unwrap();
-    fs::set_permissions(root.path(), fs::Permissions::from_mode(0o700)).unwrap();
-    root
+    let dir = root.path().join("state");
+    (root, dir)
 }
 
 fn bounds() -> Bounds {
@@ -24,8 +26,9 @@ fn bounds() -> Bounds {
 
 #[test]
 fn frozen_python_journal_keeps_backend_identity_uncertainty_and_replay_fences() {
-    let root = private_root();
-    let path = root.path().join("operations.sqlite");
+    let (_root, dir) = private_root();
+    let path = dir.join("operations.sqlite");
+    drop(ensure_private_file(&path).unwrap());
     let connection = Connection::open(&path).unwrap();
     connection
         .execute_batch(include_str!(
@@ -33,7 +36,6 @@ fn frozen_python_journal_keeps_backend_identity_uncertainty_and_replay_fences() 
         ))
         .unwrap();
     drop(connection);
-    fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).unwrap();
     let mut journal = Journal::open(&path, bounds(), 2000).unwrap();
     let pending = journal
         .status("pending", "legacy-scope", 2000)
@@ -118,8 +120,8 @@ fn frozen_python_journal_keeps_backend_identity_uncertainty_and_replay_fences() 
 
 #[test]
 fn invalid_observation_rolls_back_every_field_and_matching_reserve_is_idempotent() {
-    let root = private_root();
-    let mut journal = Journal::open(root.path().join("operations.sqlite"), bounds(), 10).unwrap();
+    let (_root, dir) = private_root();
+    let mut journal = Journal::open(dir.join("operations.sqlite"), bounds(), 10).unwrap();
     let payload = r#"{"number":1.0}"#;
     let digest = codec::input_digest("scope", payload).unwrap();
     let (kind, before) = journal
@@ -152,9 +154,9 @@ fn invalid_observation_rolls_back_every_field_and_matching_reserve_is_idempotent
 
 #[test]
 fn pruning_keeps_uncertain_rows_and_fences_after_display_retirement() {
-    let root = private_root();
+    let (_root, dir) = private_root();
     let mut journal = Journal::open(
-        root.path().join("operations.sqlite"),
+        dir.join("operations.sqlite"),
         Bounds {
             retain: 1,
             ..bounds()
@@ -208,8 +210,8 @@ fn pruning_keeps_uncertain_rows_and_fences_after_display_retirement() {
 
 #[test]
 fn separate_handles_allocate_monotonic_sequences_and_keep_scope_queues_apart() {
-    let root = private_root();
-    let path = root.path().join("operations.sqlite");
+    let (_root, dir) = private_root();
+    let path = dir.join("operations.sqlite");
     let mut first = Journal::open(&path, bounds(), 10).unwrap();
     let mut second = Journal::open(&path, bounds(), 10).unwrap();
     let digest = codec::input_digest("a", "{}").unwrap();
@@ -243,45 +245,79 @@ fn separate_handles_allocate_monotonic_sequences_and_keep_scope_queues_apart() {
     assert_eq!(distinct, 3);
 }
 
+#[cfg(unix)]
 #[test]
 fn private_paths_reject_symlinks_and_shared_modes_before_recovery() {
-    let root = private_root();
-    let path = root.path().join("operations.sqlite");
+    let (_root, dir) = private_root();
+    fs::create_dir_all(&dir).unwrap();
+    fs::set_permissions(&dir, fs::Permissions::from_mode(0o700)).unwrap();
+    let path = dir.join("operations.sqlite");
     fs::write(&path, b"").unwrap();
     fs::set_permissions(&path, fs::Permissions::from_mode(0o644)).unwrap();
     assert!(matches!(
         Journal::open(&path, bounds(), 10),
         Err(JournalError::PrivateFile)
     ));
-    let alias = root.path().join("alias.sqlite");
+    let alias = dir.join("alias.sqlite");
     symlink(&path, &alias).unwrap();
     assert!(Journal::open(&alias, bounds(), 10).is_err());
-    fs::set_permissions(root.path(), fs::Permissions::from_mode(0o755)).unwrap();
+    fs::set_permissions(&dir, fs::Permissions::from_mode(0o755)).unwrap();
     assert!(matches!(
         Journal::open(&path, bounds(), 10),
         Err(JournalError::PrivateDirectory)
     ));
 }
 
+#[cfg(windows)]
+#[test]
+fn private_paths_reject_symlinks_and_shared_modes_before_recovery() {
+    let (root, dir) = private_root();
+    drop(ensure_private_file(&dir.join("marker")).unwrap());
+    let path = dir.join("operations.sqlite");
+    fs::write(&path, b"").unwrap();
+    assert!(matches!(
+        Journal::open(&path, bounds(), 10),
+        Err(JournalError::PrivateFile)
+    ));
+    let unprotected = root.path().join("unprotected");
+    fs::create_dir(&unprotected).unwrap();
+    assert!(matches!(
+        Journal::open(unprotected.join("operations.sqlite"), bounds(), 10),
+        Err(JournalError::PrivateDirectory)
+    ));
+}
+
 #[test]
 fn reconciliation_ownership_is_exclusive_and_released_by_drop() {
-    let root = private_root();
-    let journal = Journal::open(root.path().join("operations.sqlite"), bounds(), 10).unwrap();
+    let (_root, dir) = private_root();
+    let journal = Journal::open(dir.join("operations.sqlite"), bounds(), 10).unwrap();
     let owner = journal.ownership().unwrap();
-    let file = fs::OpenOptions::new()
-        .read(true)
-        .write(true)
-        .open(root.path().join("supervisor.lock"))
-        .unwrap();
-    assert!(matches!(file.try_lock(), Err(fs::TryLockError::WouldBlock)));
-    drop(owner);
-    assert!(file.try_lock().is_ok());
+    #[cfg(unix)]
+    {
+        let file = fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open(dir.join("supervisor.lock"))
+            .unwrap();
+        assert!(matches!(file.try_lock(), Err(fs::TryLockError::WouldBlock)));
+        drop(owner);
+        assert!(file.try_lock().is_ok());
+    }
+    #[cfg(windows)]
+    {
+        assert!(matches!(
+            skulk_capability_kernel::journal::Ownership::acquire(&dir),
+            Err(JournalError::Busy)
+        ));
+        drop(owner);
+        assert!(skulk_capability_kernel::journal::Ownership::acquire(&dir).is_ok());
+    }
 }
 
 #[test]
 fn a_full_replay_fence_refuses_new_ids_without_evicting_old_ones() {
-    let root = private_root();
-    let mut journal = Journal::open(root.path().join("operations.sqlite"), bounds(), 10).unwrap();
+    let (_root, dir) = private_root();
+    let mut journal = Journal::open(dir.join("operations.sqlite"), bounds(), 10).unwrap();
     let digest = codec::input_digest("s", "{}").unwrap();
     for index in 0..64 {
         let id = format!("op-{index}");
@@ -314,8 +350,8 @@ fn a_full_replay_fence_refuses_new_ids_without_evicting_old_ones() {
 
 #[test]
 fn invalid_cancellation_time_cannot_poison_an_existing_operation() {
-    let root = private_root();
-    let mut journal = Journal::open(root.path().join("operations.sqlite"), bounds(), 10).unwrap();
+    let (_root, dir) = private_root();
+    let mut journal = Journal::open(dir.join("operations.sqlite"), bounds(), 10).unwrap();
     let digest = codec::input_digest("s", "{}").unwrap();
     let (_, before) = journal.reserve("op", &digest, "{}", "s", 10).unwrap();
     assert!(matches!(

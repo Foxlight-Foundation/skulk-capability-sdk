@@ -240,6 +240,19 @@ MAINTAINED_FILES = frozenset(
         "tools/native_notices.py",
         "tools/native_packages.py",
         "tools/qualify_kernel.py",
+        "kernel/bindings/node/tests/_local_endpoint.mjs",
+        "kernel/bindings/node/tests/journal.test.mjs",
+        "kernel/bindings/node/tests/operations.test.mjs",
+        "kernel/bindings/node/tests/streams.test.mjs",
+        "kernel/bindings/python/tests/test_native.py",
+        "kernel/bindings/python/tests/test_native_operations.py",
+        "kernel/bindings/python/tests/test_native_streams.py",
+        "kernel/src/local_stream.rs",
+        "kernel/src/operation_logs.rs",
+        "kernel/src/windows_os.rs",
+        "kernel/tests/binding.rs",
+        "kernel/tests/journal.rs",
+        "kernel/tests/streams.rs",
     ]
 )
 

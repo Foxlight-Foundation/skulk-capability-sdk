@@ -1,5 +1,5 @@
 /** Matching public reader identity; selected-runtime trust is established separately. */
 export const credentialCohort = {
   sdkVersion: '1.0.1',
-  readerSha256: '3a6bbea0d516e27a1e53e3ee2864b7576af9b189f4c7a2830e074d6f17141ff6',
+  readerSha256: 'd529555a25bc044bcc8bbd8f1506e86dddb1761421012e8c6f38f539ab0919d6',
 } as const;

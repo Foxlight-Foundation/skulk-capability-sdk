@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
-import {readFileSync,mkdtempSync,rmSync} from 'node:fs';
+import {readFileSync,rmSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import {createServer} from 'node:net';
-import {join} from 'node:path';
 import {test} from 'node:test';
 import {setTimeout as delay} from 'node:timers/promises';
+import {localEndpoint} from './_local_endpoint.mjs';
 const native=createRequire(import.meta.url)('../dist/kernel.node');
 const fixture=JSON.parse(readFileSync(new URL('../../../contracts/transport-v2-cases.json',import.meta.url),'utf8'));
 const managed=JSON.parse(readFileSync(new URL('../../../contracts/managed-v2-cases.json',import.meta.url),'utf8'));
@@ -26,7 +26,7 @@ test('all independent full-wire observations match the Node ABI',()=>{
 });
 for(const mode of ['server_streaming','client_streaming','bidirectional']){
   test(`${mode} native lifecycle keeps health responsive and holds terminal until cleanup`,async()=>{
-    const root=mkdtempSync('/tmp/skulk-node-stream-'); const path=join(root,'sock');
+    const {root,path,listenPath}=localEndpoint('skulk-node-stream-');
     let cleaned=false; let resolveDone,rejectDone;
     const done=new Promise((resolve,reject)=>{resolveDone=resolve;rejectDone=reject});
     const sockets=new Set();
@@ -59,7 +59,7 @@ for(const mode of ['server_streaming','client_streaming','bidirectional']){
       });
       socket.on('error',rejectDone);
     });
-    await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(path,resolve)});
+    await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(listenPath,resolve)});
     let session; let ticks=0; const health=setInterval(()=>ticks++,2);
     try{
       session=await native.openTransportV2Stream(startup(path),'call',mode,null);
@@ -83,7 +83,7 @@ for(const mode of ['server_streaming','client_streaming','bidirectional']){
 
 
 test('native control channel carries whole records and fences partial reads on close',async()=>{
-  const root=mkdtempSync('/tmp/skulk-control6-');const path=join(root,'sock');
+  const {root,path,listenPath}=localEndpoint('skulk-control6-');
   const shutdown=fixture.cases.find(c=>c.id==='shutdown');
   let peer;let resolveReady,rejectReady;const ready=new Promise((resolve,reject)=>{resolveReady=resolve;rejectReady=reject});
   const server=createServer(socket=>{
@@ -101,7 +101,7 @@ test('native control channel carries whole records and fences partial reads on c
       } catch(error) {rejectReady(error);socket.destroy();}
     });
   });
-  await new Promise(resolve=>server.listen(path,resolve));let channel;
+  await new Promise(resolve=>server.listen(listenPath,resolve));let channel;
   try {
     channel=await native.openTransportV2Control(startup(path),2);
     assert.equal(JSON.parse(await channel.receive()).kind,'shutdown');

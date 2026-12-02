@@ -2,7 +2,6 @@
 
 import base64
 import json
-import resource
 import sys
 from typing import Literal, final
 
@@ -51,7 +50,10 @@ def read_native(request: NativeRead) -> bytes:
 
 def main() -> None:
     """Read at most one native version, with no diagnostic payloads on failure."""
-    resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+    if sys.platform != "win32":
+        import resource
+
+        resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
     try:
         raw = sys.stdin.buffer.read(8193)
         if len(raw) > 8192:

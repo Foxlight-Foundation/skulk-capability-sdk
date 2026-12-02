@@ -282,9 +282,9 @@ async def test_real_generic_client_keeps_parent_and_child_effect_sequence() -> N
         def accept(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
             owned.add(asyncio.create_task(serve(reader, writer)))
 
-        server = await asyncio.start_unix_server(
-            accept, native.discovery_socket(startup)
-        )
+        from skulk_capability_sdk._local_ipc import start_local_server
+
+        server = await start_local_server(accept, native.discovery_socket(startup))
         try:
             context = await peer.invoke(
                 "c" * 64, allowed_targets=(target(destination),)

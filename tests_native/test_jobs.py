@@ -460,17 +460,30 @@ async def test_actual_job_process_crash_never_resubmits_an_uncertain_create(
             """Acquire, supervise and reap only this test's separate SDK process."""
 
             async def spawn() -> None:
-                self.process = await asyncio.create_subprocess_exec(
-                    sys.executable,
-                    "-I",
-                    str(Path(__file__).parent / "fixtures/job_application.py"),
-                    str(configuration_descriptor),
-                    str(native_directory),
-                    native_distribution.version,
-                    pass_fds=(configuration_descriptor,),
-                    stdout=asyncio.subprocess.PIPE,
-                    stderr=asyncio.subprocess.DEVNULL,
-                )
+                if sys.platform == "win32":
+                    self.process = await asyncio.create_subprocess_exec(
+                        sys.executable,
+                        "-I",
+                        str(Path(__file__).parent / "fixtures/job_application.py"),
+                        "0",
+                        str(native_directory),
+                        native_distribution.version,
+                        stdin=configuration_descriptor,
+                        stdout=asyncio.subprocess.PIPE,
+                        stderr=asyncio.subprocess.DEVNULL,
+                    )
+                else:
+                    self.process = await asyncio.create_subprocess_exec(
+                        sys.executable,
+                        "-I",
+                        str(Path(__file__).parent / "fixtures/job_application.py"),
+                        str(configuration_descriptor),
+                        str(native_directory),
+                        native_distribution.version,
+                        pass_fds=(configuration_descriptor,),
+                        stdout=asyncio.subprocess.PIPE,
+                        stderr=asyncio.subprocess.DEVNULL,
+                    )
 
             acquisition = asyncio.create_task(spawn())
             try:

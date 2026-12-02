@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
-import {readFileSync,mkdtempSync,rmSync} from 'node:fs';
+import {readFileSync,rmSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import {createServer} from 'node:net';
-import {join} from 'node:path';
 import {createHash} from 'node:crypto';
 import {test} from 'node:test';
+import {localEndpoint} from './_local_endpoint.mjs';
 const native=createRequire(import.meta.url)('../dist/kernel.node');
 const cases=JSON.parse(readFileSync(new URL('../../../contracts/calls-v2-cases.json',import.meta.url),'utf8'));
 const managed=JSON.parse(readFileSync(new URL('../../../contracts/managed-v2-cases.json',import.meta.url),'utf8'));
@@ -37,7 +37,7 @@ test('exact raw payload boundary is distinct from bounded metadata',()=>{
   assert.throws(()=>native.encodeCallV2Frame(JSON.stringify(metadata),Buffer.concat([payload,Buffer.of(32)])));
 });
 test('native call channel uses protected hello and exchanges exact raw bodies',{timeout:5000},async()=>{
-  const root=mkdtempSync('/tmp/calls-node-');const path=join(root,'sock');
+  const {root,path,listenPath}=localEndpoint('calls-node-');
   const item=cases.cases.find(c=>c.id==='invoke-unary-budget-None');const sockets=new Set();
   let resolveDone,rejectDone;
   const done=new Promise((resolve,reject)=>{resolveDone=resolve;rejectDone=reject});
@@ -64,7 +64,7 @@ test('native call channel uses protected hello and exchanges exact raw bodies',{
       }catch(error){rejectDone(error);socket.destroy();}
     });socket.on('error',rejectDone);
   });
-  await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(path,resolve)});
+  await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(listenPath,resolve)});
   let channel;
   try {
     channel=await native.openCallV2Control(startup(path),3);

@@ -486,20 +486,18 @@ use std::sync::{
     atomic::{AtomicBool, Ordering},
 };
 use tokio::{
-    net::{
-        UnixStream,
-        unix::{OwnedReadHalf, OwnedWriteHalf},
-    },
     sync::{Mutex as AsyncMutex, watch},
     task::JoinHandle,
     time::{Instant, timeout_at},
 };
 
+use crate::local_stream::{LocalReadHalf, LocalStream, LocalWriteHalf};
+
 struct ChannelState {
     closed: AtomicBool,
     failures: watch::Sender<bool>,
-    reader: AsyncMutex<OwnedReadHalf>,
-    writer: AsyncMutex<OwnedWriteHalf>,
+    reader: AsyncMutex<LocalReadHalf>,
+    writer: AsyncMutex<LocalWriteHalf>,
     budget: std::time::Duration,
     activity: watch::Sender<Instant>,
 }
@@ -557,7 +555,7 @@ impl Channel {
             serde_json::from_slice(startup.canonical()).map_err(|_| StreamError::InvalidFrame)?;
         let socket = value["socket"].as_str().ok_or(StreamError::InvalidFrame)?;
         let deadline = Instant::now() + std::time::Duration::from_secs_f64(seconds);
-        let mut stream = timeout_at(deadline, UnixStream::connect(socket))
+        let mut stream = timeout_at(deadline, LocalStream::connect(socket))
             .await
             .map_err(|_| StreamError::Timeout)?
             .map_err(|_| StreamError::Transport)?;
@@ -574,15 +572,15 @@ impl Channel {
     /// Accept a host-owned socket after binding its hello to the host's expected
     /// startup. The caller must atomically consume its own one-use channel grant.
     pub async fn accept(
-        stream: UnixStream,
+        stream: impl Into<LocalStream>,
         startup: &managed::Record,
         seconds: f64,
     ) -> Result<Self> {
-        Self::accept_for(TransportProfile::Original, stream, startup, seconds).await
+        Self::accept_for(TransportProfile::Original, stream.into(), startup, seconds).await
     }
     pub(crate) async fn accept_for(
         profile: TransportProfile,
-        mut stream: UnixStream,
+        mut stream: LocalStream,
         startup: &managed::Record,
         seconds: f64,
     ) -> Result<Self> {
@@ -604,7 +602,7 @@ impl Channel {
     }
     fn attached(
         profile: TransportProfile,
-        stream: UnixStream,
+        stream: LocalStream,
         budget: std::time::Duration,
     ) -> Self {
         let (reader, writer) = stream.into_split();

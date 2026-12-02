@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
-import {readFileSync,mkdtempSync,rmSync} from 'node:fs';
+import {readFileSync,rmSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import {createServer} from 'node:net';
-import {join} from 'node:path';
 import {test} from 'node:test';
 import {setTimeout as delay} from 'node:timers/promises';
+import {localEndpoint} from './_local_endpoint.mjs';
 const native=createRequire(import.meta.url)('../dist/kernel.node');
 const reference=JSON.parse(readFileSync(new URL('../../../../tests/fixtures/author-baseline/sdk-0.5.0-streams.json',import.meta.url),'utf8'));
 const hello=JSON.stringify({kind:'stream_hello',protocol:4,call_id:'call',token:'0'.repeat(64),capability_node_id:'node',manifest_sha256:'a'.repeat(64)});
@@ -29,7 +29,7 @@ test('Node decodes frozen Python packets and preserves exact numeric text and bi
 
 for(const mode of ['server_streaming','client_streaming','bidirectional']){
   test(`${mode} native lifecycle keeps health responsive and holds terminal until cleanup`,async()=>{
-    const root=mkdtempSync('/tmp/skulk-node-stream-'); const path=join(root,'sock');
+    const {root,path,listenPath}=localEndpoint('skulk-node-stream-');
     let cleaned=false; let resolveDone,rejectDone;
     const done=new Promise((resolve,reject)=>{resolveDone=resolve;rejectDone=reject});
     const sockets=new Set();
@@ -62,7 +62,7 @@ for(const mode of ['server_streaming','client_streaming','bidirectional']){
       });
       socket.on('error',rejectDone);
     });
-    await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(path,resolve)});
+    await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(listenPath,resolve)});
     let session; let ticks=0; const health=setInterval(()=>ticks++,2);
     try{
       session=await native.openStream(path,hello,'call',mode,2);
@@ -85,11 +85,11 @@ for(const mode of ['server_streaming','client_streaming','bidirectional']){
 }
 
 test('native deadline closes a retained idle connection and rejects protocol downgrade',async()=>{
-  const root=mkdtempSync('/tmp/skulk-node-stream-');const path=join(root,'sock');
+  const {root,path,listenPath}=localEndpoint('skulk-node-stream-');
   let resolveEnd;const ended=new Promise(resolve=>{resolveEnd=resolve});
   const sockets=new Set();
   const server=createServer(socket=>{sockets.add(socket);socket.on('data',()=>{});socket.on('end',resolveEnd);socket.on('error',()=>{});socket.on('close',()=>sockets.delete(socket))});
-  await new Promise(resolve=>server.listen(path,resolve));let session;
+  await new Promise(resolve=>server.listen(listenPath,resolve));let session;
   try{
     await assert.rejects(native.openStream(path,hello.replace('"protocol":4','"protocol":3'),'call','bidirectional',1),/invalid stream/);
     session=await native.openStream(path,hello,'call','bidirectional',0.05);

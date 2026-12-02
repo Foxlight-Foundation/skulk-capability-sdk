@@ -245,8 +245,10 @@ async def execute_stream(
     """
     if startup.stream_socket is None:
         raise ProtocolError("owner did not provision a streaming channel")
+    from ._local_ipc import open_local_connection
+
     async with asyncio.timeout(call.remaining_seconds):
-        reader, writer = await asyncio.open_unix_connection(startup.stream_socket)
+        reader, writer = await open_local_connection(startup.stream_socket)
         incoming: asyncio.Queue[StreamFrame] = asyncio.Queue(maxsize=8)
         input_sequence = Sequence(call.call_id, "caller_to_provider")
         output_sequence = Sequence(call.call_id, "provider_to_caller", next_sequence=1)
@@ -335,10 +337,13 @@ async def execute_stream(
             # the owner can verify EOF, stop input and close its side. Discard
             # remaining transport bytes in constant space under the existing
             # call deadline; rejected media never reaches the handler.
-            writer.write_eof()
-            await writer.drain()
-            while await reader.read(65536):
-                pass
+            if writer.can_write_eof():
+                writer.write_eof()
+                await writer.drain()
+                while await reader.read(65536):
+                    pass
+            else:
+                await writer.drain()
         finally:
             for task in (receiver, execution):
                 if task is not None:

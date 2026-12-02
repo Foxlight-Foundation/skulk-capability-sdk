@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import sys
 import tempfile
 from pathlib import Path
 
@@ -69,9 +70,13 @@ async def test_caller_media_half_close_and_exact_end(mode: str) -> None:
             writer.close()
             await writer.wait_closed()
 
-    with tempfile.TemporaryDirectory(prefix="caller-", dir="/tmp") as directory:
+    from skulk_capability_sdk._local_ipc import start_local_server
+
+    with tempfile.TemporaryDirectory(
+        prefix="caller-", dir=None if sys.platform == "win32" else "/tmp"
+    ) as directory:
         socket = str(Path(directory) / "sock")
-        async with await asyncio.start_unix_server(peer, socket):
+        async with await start_local_server(peer, socket):
             session = await native.open_transport_v2_client_stream(
                 startup(socket), "call", mode
             )
@@ -126,9 +131,13 @@ async def test_caller_cancellation_closes_without_reopening(mode: str) -> None:
             writer.close()
             await writer.wait_closed()
 
-    with tempfile.TemporaryDirectory(prefix="caller-", dir="/tmp") as directory:
+    from skulk_capability_sdk._local_ipc import start_local_server
+
+    with tempfile.TemporaryDirectory(
+        prefix="caller-", dir=None if sys.platform == "win32" else "/tmp"
+    ) as directory:
         socket = str(Path(directory) / "sock")
-        async with await asyncio.start_unix_server(peer, socket):
+        async with await start_local_server(peer, socket):
             session = await native.open_transport_v2_client_stream(
                 startup(socket), "call", mode
             )

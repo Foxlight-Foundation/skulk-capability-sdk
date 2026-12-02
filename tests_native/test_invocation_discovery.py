@@ -94,9 +94,9 @@ async def test_scoped_discovery_owns_exact_parent_and_one_complete_response(
             task = asyncio.create_task(serve(reader, writer))
             owned.add(task)
 
-        server = await asyncio.start_unix_server(
-            accept, native.discovery_socket(startup)
-        )
+        from skulk_capability_sdk._local_ipc import start_local_server
+
+        server = await start_local_server(accept, native.discovery_socket(startup))
         try:
             context = await peer.invoke("c" * 64)
             async with asyncio.timeout(5):
@@ -182,9 +182,9 @@ async def test_python_cancel_drains_silent_discovery_before_parent_completion() 
         def accept(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
             owned.add(asyncio.create_task(serve(reader, writer)))
 
-        server = await asyncio.start_unix_server(
-            accept, native.discovery_socket(startup)
-        )
+        from skulk_capability_sdk._local_ipc import start_local_server
+
+        server = await start_local_server(accept, native.discovery_socket(startup))
         try:
             await peer.invoke("c" * 64)
             async with asyncio.timeout(5):

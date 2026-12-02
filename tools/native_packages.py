@@ -12,11 +12,17 @@ from packaging.utils import parse_wheel_filename
 from packaging.version import Version
 
 ROOT = Path(__file__).resolve().parents[1]
-Platform = Literal["macos-arm64", "linux-glibc-x86_64", "linux-glibc-aarch64"]
+Platform = Literal[
+    "macos-arm64",
+    "linux-glibc-x86_64",
+    "linux-glibc-aarch64",
+    "windows-x86_64",
+]
 PLATFORMS: dict[Platform, tuple[str, str]] = {
     "macos-arm64": ("darwin", "arm64"),
     "linux-glibc-x86_64": ("linux", "x86_64"),
     "linux-glibc-aarch64": ("linux", "aarch64"),
+    "windows-x86_64": ("win32", "x86_64"),
 }
 FACADE = (
     b"from ._skulk_capability_kernel import *\n\n"
@@ -50,9 +56,14 @@ def versions(root: Path = ROOT) -> tuple[str, str]:
 
 
 def platform_name(system: str, architecture: str) -> Platform:
-    """Resolve only the three artifact families this candidate actually builds."""
+    """Resolve only the four artifact families this candidate actually builds."""
+    normalized_arch = (
+        "x86_64"
+        if system == "win32" and architecture.lower() == "amd64"
+        else architecture
+    )
     for name, identity in PLATFORMS.items():
-        if identity == (system, architecture):
+        if identity == (system, normalized_arch):
             return name
     raise ValueError("Unsupported native candidate artifact family")
 
@@ -78,6 +89,8 @@ def require_wheel_platform(name: str, family: Platform) -> None:
     def matches(platform: str) -> bool:
         if family == "macos-arm64":
             return platform.startswith("macosx_") and platform.endswith("_arm64")
+        if family == "windows-x86_64":
+            return platform == "win_amd64"
         suffix = "_x86_64" if family == "linux-glibc-x86_64" else "_aarch64"
         return platform.startswith(("linux_", "manylinux")) and platform.endswith(
             suffix
@@ -98,6 +111,8 @@ def inspect_paths(data: bytes) -> None:
         b"file:///",
         b"/Users/",
         b"/home/runner/",
+        b"C:\\Users\\",
+        b"D:\\a\\",
     ]:
         if marker in data:
             raise ValueError("Build-host path leaked into native artifact")
@@ -107,10 +122,15 @@ def inspect_wheel(path: Path) -> None:
     """Require the native ABI, declarations, exact shim and complete license notices."""
     version, _ = versions()
     metadata = f"skulk_capability_kernel-{version}.dist-info"
+    extension = (
+        "_skulk_capability_kernel/_skulk_capability_kernel.pyd"
+        if path.name.endswith("-win_amd64.whl")
+        else "_skulk_capability_kernel/_skulk_capability_kernel.abi3.so"
+    )
     approved = {
         "_skulk_capability_kernel/__init__.py",
         "_skulk_capability_kernel/__init__.pyi",
-        "_skulk_capability_kernel/_skulk_capability_kernel.abi3.so",
+        extension,
         "_skulk_capability_kernel/py.typed",
         *[
             f"{metadata}/{name}"

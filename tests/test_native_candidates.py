@@ -161,7 +161,7 @@ def test_unapproved_source_refuses_before_publication_effects(
     archive = bundle(tmp_path / "candidate.zip", clean=clean, source=source)
     output = tmp_path / "release"
     with pytest.raises(ValueError, match="approved clean revision"):
-        assemble([archive, archive, archive], output, SOURCE)
+        assemble([archive, archive, archive, archive], output, SOURCE)
     assert not output.exists()
 
 
@@ -201,6 +201,10 @@ def test_foreign_machine_wheel_never_satisfies_platform_selection() -> None:
     require_wheel_platform(name, "linux-glibc-aarch64")
     with pytest.raises(ValueError, match="ABI/platform"):
         require_wheel_platform(name, "linux-glibc-x86_64")
+    win_name = f"skulk_capability_kernel-{version}-cp313-abi3-win_amd64.whl"
+    require_wheel_platform(win_name, "windows-x86_64")
+    with pytest.raises(ValueError, match="ABI/platform"):
+        require_wheel_platform(win_name, "linux-glibc-x86_64")
 
 
 def test_packaged_dependency_notices_match_pinned_sources() -> None:

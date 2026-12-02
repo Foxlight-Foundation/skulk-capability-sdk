@@ -3,6 +3,7 @@
 import asyncio
 import hashlib
 import json
+import os
 import tempfile
 from pathlib import Path
 from typing import Literal
@@ -117,9 +118,13 @@ async def test_native_lifecycle_half_close_health_and_cleanup_ack(mode: str) -> 
             writer.close()
             await writer.wait_closed()
 
-    with tempfile.TemporaryDirectory(prefix="native-stream-", dir="/tmp") as directory:
+    from skulk_capability_sdk._local_ipc import start_local_server
+
+    with tempfile.TemporaryDirectory(
+        prefix="native-stream-", dir=None if os.name == "nt" else "/tmp"
+    ) as directory:
         socket = str(Path(directory) / "sock")
-        server = await asyncio.start_unix_server(owner, socket)
+        server = await start_local_server(owner, socket)
         session = await native.open_stream(socket, hello(), "call", mode, 2.0)
         try:
             if mode != "server_streaming":
@@ -178,9 +183,13 @@ async def test_native_deadline_closes_idle_input_and_transport() -> None:
             writer.close()
             await writer.wait_closed()
 
-    with tempfile.TemporaryDirectory(prefix="native-stream-", dir="/tmp") as directory:
+    from skulk_capability_sdk._local_ipc import start_local_server
+
+    with tempfile.TemporaryDirectory(
+        prefix="native-stream-", dir=None if os.name == "nt" else "/tmp"
+    ) as directory:
         socket = str(Path(directory) / "sock")
-        server = await asyncio.start_unix_server(owner, socket)
+        server = await start_local_server(owner, socket)
         session = await native.open_stream(
             socket, hello(), "call", "bidirectional", 0.05
         )

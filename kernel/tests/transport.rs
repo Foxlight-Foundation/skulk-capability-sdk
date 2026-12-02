@@ -1,7 +1,7 @@
-#![cfg(unix)]
 //! Protocol-five exercises the shared lifecycle on real sockets, independently of v4.
 use serde_json::{Value, json};
 use skulk_capability_kernel::{
+    local_stream::{LocalListener, LocalStream},
     managed,
     streams::{self, Mode, Packet, Session, StreamError},
     transport,
@@ -9,9 +9,23 @@ use skulk_capability_kernel::{
 use std::time::Duration;
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
-    net::{UnixListener, UnixStream},
     time::timeout,
 };
+
+fn socket_tempdir(prefix: &str) -> tempfile::TempDir {
+    #[cfg(unix)]
+    {
+        tempfile::Builder::new()
+            .prefix(prefix)
+            .tempdir_in("/tmp")
+            .unwrap()
+    }
+    #[cfg(windows)]
+    {
+        tempfile::Builder::new().prefix(prefix).tempdir().unwrap()
+    }
+}
+
 fn startup(socket: &str) -> managed::Record {
     let cases: Value =
         serde_json::from_str(include_str!("../contracts/managed-v1-cases.json")).unwrap();
@@ -30,19 +44,16 @@ fn startup(socket: &str) -> managed::Record {
 fn packet(direction: &str, sequence: u64, kind: &str, extra: &str) -> Packet {
     transport::packet(&format!(r#"{{"call_id":"call","direction":"{direction}","sequence":{sequence},"kind":"{kind}"{extra}}}"#),vec![]).unwrap()
 }
-async fn connected(mode: Mode, seconds: f64) -> (tempfile::TempDir, Session, UnixStream) {
-    let root = tempfile::Builder::new()
-        .prefix("skulk-wire5-")
-        .tempdir_in("/tmp")
-        .unwrap();
+async fn connected(mode: Mode, seconds: f64) -> (tempfile::TempDir, Session, LocalStream) {
+    let root = socket_tempdir("skulk-wire5-");
     let path = root.path().join("sock");
-    let listener = UnixListener::bind(&path).unwrap();
+    let listener = LocalListener::bind(&path).unwrap();
     let startup = startup(path.to_str().unwrap());
     let (session, peer) = tokio::join!(
         Session::open_portable(&startup, "call", mode, seconds),
         listener.accept()
     );
-    let mut peer = peer.unwrap().0;
+    let mut peer = peer.unwrap();
     transport::read_hello(&mut peer, &startup, Some("call"))
         .await
         .unwrap();
@@ -343,19 +354,16 @@ async fn hostile_headers_refuse_before_reading_media_and_profiles_never_fallback
         assert!(transport::decode_packet(wire).is_err());
     }
 }
-async fn control_pair(seconds: f64) -> (tempfile::TempDir, transport::Channel, UnixStream) {
-    let root = tempfile::Builder::new()
-        .prefix("skulk-control5-")
-        .tempdir_in("/tmp")
-        .unwrap();
+async fn control_pair(seconds: f64) -> (tempfile::TempDir, transport::Channel, LocalStream) {
+    let root = socket_tempdir("skulk-control5-");
     let path = root.path().join("sock");
-    let listener = UnixListener::bind(&path).unwrap();
+    let listener = LocalListener::bind(&path).unwrap();
     let expected = startup(path.to_str().unwrap());
     let (channel, peer) = tokio::join!(
         transport::Channel::connect(&expected, seconds),
         listener.accept()
     );
-    let mut peer = peer.unwrap().0;
+    let mut peer = peer.unwrap();
     transport::read_hello(&mut peer, &expected, None)
         .await
         .unwrap();
@@ -445,7 +453,7 @@ async fn healthy_control_records_renew_idle_time_without_extending_partial_io() 
 
 #[tokio::test]
 async fn host_control_accept_binds_exact_startup_before_any_control() {
-    let (mut peer, stream) = UnixStream::pair().unwrap();
+    let (mut peer, stream) = LocalStream::pair().await.unwrap();
     let expected = startup("/synthetic/socket");
     let mut wrong: Value = serde_json::from_slice(expected.canonical()).unwrap();
     wrong["host_id"] = json!("other-host");

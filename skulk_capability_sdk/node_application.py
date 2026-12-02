@@ -144,6 +144,8 @@ def verify_application_assets(application: NodeApplication, root: Path) -> Path:
     """
     if not root.is_absolute():
         raise Denied("Node application assets require an absolute directory")
+    if sys.platform == "win32":
+        raise Denied("Node application runtime has no supported platform")
     expected = {item.path: item for item in application.files}
     seen: set[str] = set()
     folders = 0

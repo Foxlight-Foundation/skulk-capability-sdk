@@ -4,7 +4,6 @@ import base64
 import hashlib
 import importlib.metadata
 import json
-import resource
 import sys
 from pathlib import Path
 from typing import Annotated, Literal, Self, final
@@ -85,7 +84,10 @@ def main() -> None:
     boundary, so killing it cannot orphan a nested credential helper.
     """
     try:
-        resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+        if sys.platform != "win32":
+            import resource
+
+            resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
         print(
             json.dumps(
                 {

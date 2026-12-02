@@ -5,11 +5,11 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use tokio::io::AsyncWriteExt;
-use tokio::net::{UnixStream, unix::OwnedWriteHalf};
 use tokio::sync::{Mutex as AsyncMutex, mpsc, watch};
 use tokio::task::JoinHandle;
 use tokio::time::{Instant, timeout_at};
 
+use crate::local_stream::{LocalStream, LocalWriteHalf};
 use crate::streams::{HostObserver, INPUT_WINDOW, Packet, StreamError};
 use crate::{handshake_v2, managed_v2, transport_v2};
 
@@ -27,7 +27,7 @@ struct State {
 pub struct CallerSession {
     state: Arc<Mutex<State>>,
     output: AsyncMutex<(mpsc::Receiver<Packet>, bool)>,
-    writer: Arc<AsyncMutex<OwnedWriteHalf>>,
+    writer: Arc<AsyncMutex<LocalWriteHalf>>,
     failures: watch::Sender<Option<StreamError>>,
     tasks: Mutex<Vec<JoinHandle<()>>>,
     closing: AsyncMutex<()>,
@@ -92,7 +92,7 @@ impl CallerSession {
             .ok_or(StreamError::InvalidFrame)?;
         let handshake_deadline =
             deadline.map_or(handshake_deadline, |limit| limit.min(handshake_deadline));
-        let stream = timeout_at(handshake_deadline, UnixStream::connect(socket))
+        let stream = timeout_at(handshake_deadline, LocalStream::connect(socket))
             .await
             .map_err(|_| StreamError::Timeout)?
             .map_err(|_| StreamError::Transport)?;
@@ -395,7 +395,7 @@ mod tests {
         while !fast.is_finished() {
             tokio::task::yield_now().await;
         }
-        let (socket, _peer) = UnixStream::pair().unwrap();
+        let (socket, _peer) = LocalStream::pair().await.unwrap();
         let (_reader, writer) = socket.into_split();
         let (_, receiver) = mpsc::channel(INPUT_WINDOW);
         let (failures, _) = watch::channel(None);

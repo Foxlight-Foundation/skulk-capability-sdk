@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
-import {readFileSync, mkdtempSync, rmSync} from 'node:fs';
+import {readFileSync, rmSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import {createServer} from 'node:net';
-import {join} from 'node:path';
 import {test} from 'node:test';
 import {setTimeout as delay} from 'node:timers/promises';
+import {localEndpoint} from './_local_endpoint.mjs';
 const native = createRequire(import.meta.url)('../dist/kernel.node');
 const managed = JSON.parse(readFileSync(new URL('../../../contracts/managed-v2-cases.json', import.meta.url)));
 const packet = (direction, sequence, kind) => ({call_id:'call', direction, sequence, kind});
@@ -15,7 +15,7 @@ function startup(path) {
 }
 for (const mode of ['server_streaming','client_streaming','bidirectional']) {
   test(`${mode} caller preserves media and waits for the exact end`, async () => {
-    const root = mkdtempSync('/tmp/caller-'), path = join(root,'sock');
+    const {root, path, listenPath} = localEndpoint('caller-');
     const sockets = new Set(); let resolveDone, rejectDone, releaseEnd;
     const done = new Promise((resolve,reject)=>{resolveDone=resolve;rejectDone=reject});
     const server = createServer(socket=>{
@@ -51,7 +51,7 @@ for (const mode of ['server_streaming','client_streaming','bidirectional']) {
       });
       socket.on('end',()=>resolveDone());socket.on('error',rejectDone);
     });
-    await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(path,resolve)});
+    await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(listenPath,resolve)});
     let session;
     try {
       session=await native.openTransportV2ClientStream(startup(path),'call',mode,null);
@@ -75,13 +75,13 @@ for (const mode of ['server_streaming','client_streaming','bidirectional']) {
 
 test('typed caller facade closes a pending read without blocking Node health', async () => {
   const {ManagedV2Contract,openTransportV2ClientStream}=await import('../dist/portable.js');
-  const root=mkdtempSync('/tmp/caller-'),path=join(root,'sock');
+  const {root,path,listenPath}=localEndpoint('caller-');
   const sockets=new Set();
   const server=createServer(socket=>{
     sockets.add(socket);socket.on('close',()=>sockets.delete(socket));
     socket.on('data',()=>{});socket.on('error',()=>{});
   });
-  await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(path,resolve)});
+  await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(listenPath,resolve)});
   let session,ticks=0;const health=setInterval(()=>ticks++,2);
   try {
     session=await openTransportV2ClientStream(ManagedV2Contract.fromJson('Startup',startup(path)),'call','bidirectional');

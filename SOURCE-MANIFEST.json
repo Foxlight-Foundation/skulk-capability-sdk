@@ -9,8 +9,8 @@
       "adjustment": "Public native job authoring and shared runtime ownership; no private host/provider source or imports"
     },
     "skulk_capability_sdk/_credential_reader.py": {
-      "source_sha256": "7b9b46245c4d9eba8283725e5d71c4b86f911dc1a53e844e73e34b71ca5aa8f3",
-      "exported_sha256": "7b9b46245c4d9eba8283725e5d71c4b86f911dc1a53e844e73e34b71ca5aa8f3",
+      "source_sha256": "f1fac1c60d9701cf8635aa615e07cba28ed464775bfb4d001d5c4ae95ceac00a",
+      "exported_sha256": "f1fac1c60d9701cf8635aa615e07cba28ed464775bfb4d001d5c4ae95ceac00a",
       "adjustment": "Public cross-language credential containment; no private owner or provider implementation"
     },
     "skulk_capability_sdk/contracts.py": {
@@ -18,17 +18,17 @@
       "exported_sha256": "545ef221a7529cd7ba691739326ffd5d19c3c6be8cdef72aa07361c224baf06a"
     },
     "skulk_capability_sdk/credentials.py": {
-      "source_sha256": "2dd80035a724e23e8618eee0bb108b839600f5169c1fb3671e135723694d8490",
-      "exported_sha256": "2dd80035a724e23e8618eee0bb108b839600f5169c1fb3671e135723694d8490",
+      "source_sha256": "efe61bbeac09f0f353a90409903dcbc2ce9e7e2023bfbbf57afc7c86cdc23b53",
+      "exported_sha256": "efe61bbeac09f0f353a90409903dcbc2ce9e7e2023bfbbf57afc7c86cdc23b53",
       "adjustment": "Public cross-language credential containment; no private owner or provider implementation"
     },
     "skulk_capability_sdk/database.py": {
-      "source_sha256": "d294bc7be863e0d47990d79334081c29e1bc745cb679ad0d23bfd1f7be599777",
-      "exported_sha256": "d294bc7be863e0d47990d79334081c29e1bc745cb679ad0d23bfd1f7be599777"
+      "source_sha256": "02d9ff7a76e6c0184f35e2983c58153c2ae4f837d3487fc1cf51d62151c869a5",
+      "exported_sha256": "02d9ff7a76e6c0184f35e2983c58153c2ae4f837d3487fc1cf51d62151c869a5"
     },
     "skulk_capability_sdk/operations.py": {
-      "source_sha256": "85ae342aa89307ad59049296ae29ceeb9df225771b867879456a25bf2fccb578",
-      "exported_sha256": "85ae342aa89307ad59049296ae29ceeb9df225771b867879456a25bf2fccb578",
+      "source_sha256": "a42a672ae91d7d2098ec908cbdc8cd5401108751e442dbb9101e7308bbd861c9",
+      "exported_sha256": "a42a672ae91d7d2098ec908cbdc8cd5401108751e442dbb9101e7308bbd861c9",
       "adjustment": "Public native job authoring and shared runtime ownership; no private host/provider source or imports"
     },
     "skulk_capability_sdk/py.typed": {
@@ -40,12 +40,12 @@
       "exported_sha256": "02d2a9c8fd4136f6e6241f4f21dc2574d437dc2c2c4d70a66c8c3c64df2cf9e5"
     },
     "skulk_capability_sdk/storage.py": {
-      "source_sha256": "060c5df3c20b3c0dd9762613f43a0813ae715bbdf794e901ff787fdc474436fb",
-      "exported_sha256": "060c5df3c20b3c0dd9762613f43a0813ae715bbdf794e901ff787fdc474436fb"
+      "source_sha256": "5174538f9d29388459271e3a116aa7f1cbdde5b4828d55dae230458f87b0e188",
+      "exported_sha256": "5174538f9d29388459271e3a116aa7f1cbdde5b4828d55dae230458f87b0e188"
     },
     "skulk_capability_sdk/streams.py": {
-      "source_sha256": "c5e65b112f91a260905da365f88c05603f965aa02787800ca3cdea8f6696ed67",
-      "exported_sha256": "c5e65b112f91a260905da365f88c05603f965aa02787800ca3cdea8f6696ed67"
+      "source_sha256": "8ad7bbd0bf00626ca0d7d323532400ba2bc717ec11027609f66fe04e591c62e8",
+      "exported_sha256": "8ad7bbd0bf00626ca0d7d323532400ba2bc717ec11027609f66fe04e591c62e8"
     },
     "skulk_capability_sdk/wire.py": {
       "source_sha256": "061db7b78ec53b5095cf38e0dc2b40f146814a813977c822dd18e3c7f7adf62e",
@@ -53,7 +53,7 @@
     },
     "tests/test_credential_reader.py": {
       "source_sha256": "2a9a46bd2787e6c943e8958cbe8eebee09227074d1282116f151991ca642cfe2",
-      "exported_sha256": "08a0cb774575e9cd1529ac6cbd296d040e95f2ab080b5f859b16762be0bec0f0",
+      "exported_sha256": "98e70aad754fcc7a3e929cd5ee0e0a184c0a1d4473c63121fa515466751be844",
       "adjustment": "Standalone-package import grouping only"
     },
     "tests/test_serving.py": {
@@ -63,7 +63,7 @@
     },
     "tests/test_streams.py": {
       "source_sha256": "5d749a59890ab500d2a081eb3873ccf8957e9f92fcba46faf61d9cb098580bcb",
-      "exported_sha256": "ab3518eb6e9750a8cfaaf4a4a5238bd961c9a8897e9b971982452b7ccd1ceb7e",
+      "exported_sha256": "1ffea08cbe0aad8627cd17a2fed280b66a923bfb43adc9235edceb796859496a",
       "adjustment": "Standalone-package import grouping only"
     },
     "tests/test_surface.py": {
@@ -76,8 +76,8 @@
       "adjustment": "Standalone-package import grouping only"
     },
     "skulk_capability_sdk/application.py": {
-      "source_sha256": "c12343fb0844e9da30708b6b8429bdfe327ceb9a3e7e4aaaa65c1a1ffe772d6f",
-      "exported_sha256": "c12343fb0844e9da30708b6b8429bdfe327ceb9a3e7e4aaaa65c1a1ffe772d6f",
+      "source_sha256": "23ddff0b2b1cafdcabb61dca3724f82f0da6fec889bffd28a5e8e4629a85b9b5",
+      "exported_sha256": "23ddff0b2b1cafdcabb61dca3724f82f0da6fec889bffd28a5e8e4629a85b9b5",
       "adjustment": "Public terminal-publication custody fix; no owner/provider source or contract changes"
     },
     "skulk_capability_sdk/jobs.py": {
@@ -91,18 +91,18 @@
       "adjustment": "Public stable 0.7.0 execution cohort admission; earlier issued cohorts retained, no range or private runtime implementation"
     },
     "skulk_capability_sdk/_credential_bridge.py": {
-      "source_sha256": "922d5e0584bc90e7410493631eb2a2075a6400c2df7a4c64ed672a843294a4ca",
-      "exported_sha256": "922d5e0584bc90e7410493631eb2a2075a6400c2df7a4c64ed672a843294a4ca",
+      "source_sha256": "fbb01f638e491e5993d8e0a1764cd2719c46b12f1e66baedd3e54d75835aeb40",
+      "exported_sha256": "fbb01f638e491e5993d8e0a1764cd2719c46b12f1e66baedd3e54d75835aeb40",
       "adjustment": "Public cross-language credential containment; no private owner or provider implementation"
     },
     "skulk_capability_sdk/node_runtime.py": {
-      "source_sha256": "be333b1176957045d7ed7d00a43dfe8e1c412a064a86c674aeeab67af864fbec",
-      "exported_sha256": "be333b1176957045d7ed7d00a43dfe8e1c412a064a86c674aeeab67af864fbec",
+      "source_sha256": "4214ee4d14c3344142a8fd215d300a6d897d2f4a5f96be8296ac75f3804b79a2",
+      "exported_sha256": "4214ee4d14c3344142a8fd215d300a6d897d2f4a5f96be8296ac75f3804b79a2",
       "adjustment": "Authored public selected Node runtime and application asset custody; no owner, provider or Core implementation"
     },
     "skulk_capability_sdk/node_application.py": {
-      "source_sha256": "6cac03a822bc22d9b565f54fb2ab917528c7fe3e125a26e2f19bb12cab2b1b73",
-      "exported_sha256": "6cac03a822bc22d9b565f54fb2ab917528c7fe3e125a26e2f19bb12cab2b1b73",
+      "source_sha256": "5bd1b4a9a41c5398f7903e28f91a80fbd83c0305acc801a6fe886cd1554709d3",
+      "exported_sha256": "5bd1b4a9a41c5398f7903e28f91a80fbd83c0305acc801a6fe886cd1554709d3",
       "adjustment": "Explicit verified source snapshot bridge shared with installed launch, preserving native startup and same-process exec; no private owner/provider implementation."
     },
     "skulk_capability_sdk/node_cohort.json": {
@@ -116,14 +116,24 @@
       "adjustment": "Public typed caller-authorized native discovery and exact descriptor identities; no private host or provider implementation"
     },
     "skulk_capability_sdk/_invocation_discovery.py": {
-      "source_sha256": "5dc8723205c304c512a4fa75cf6b6a056a006d315efbdebc3b4b043c942f1ba6",
-      "exported_sha256": "5dc8723205c304c512a4fa75cf6b6a056a006d315efbdebc3b4b043c942f1ba6",
+      "source_sha256": "f4de846c47399917277f931087dc194c2a115cb213e0b18b4298fac5e28492e1",
+      "exported_sha256": "f4de846c47399917277f931087dc194c2a115cb213e0b18b4298fac5e28492e1",
       "adjustment": "Public stable 0.7.0 feature admission alongside issued cohorts; exact execution contracts and host authority unchanged"
     },
     "skulk_capability_sdk/capabilities.py": {
       "source_sha256": "20d4b58df7a4e733a9f6bea9696954fabc6f48adbf8d69c7e89b297def331acf",
       "exported_sha256": "20d4b58df7a4e733a9f6bea9696954fabc6f48adbf8d69c7e89b297def331acf",
       "adjustment": "Public generic capability interfaces and current package metadata; no private host/provider source"
+    },
+    "skulk_capability_sdk/_local_ipc.py": {
+      "source_sha256": "e122076989c4e2b2612756c3e550039342b960b3258aec28d7dccabfef8f21ec",
+      "exported_sha256": "e122076989c4e2b2612756c3e550039342b960b3258aec28d7dccabfef8f21ec",
+      "adjustment": "Public cross-platform Windows/POSIX file custody and local IPC; no private host/provider source or imports"
+    },
+    "skulk_capability_sdk/_windows_platform.py": {
+      "source_sha256": "4768b385fa073afc26e19e9e3a7433aa76eee0636d0d42a88f3c3302063af91c",
+      "exported_sha256": "4768b385fa073afc26e19e9e3a7433aa76eee0636d0d42a88f3c3302063af91c",
+      "adjustment": "Public cross-platform Windows/POSIX file custody and local IPC; no private host/provider source or imports"
     }
   }
 }

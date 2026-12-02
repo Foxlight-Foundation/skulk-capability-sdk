@@ -43,7 +43,8 @@ async def test_native_fence_uses_the_actual_existing_python_host_lock(
         stopped.set()
         await pulse
     fence = await native.open_process_fence(str(directory))
-    inode = (directory / "supervisor.lock").stat().st_ino
+    st = (directory / "supervisor.lock").stat()
+    identity = st.st_ctime_ns if sys.platform == "win32" else st.st_ino
     try:
         with pytest.raises(OSError):
             HostLock(directory)
@@ -52,7 +53,10 @@ async def test_native_fence_uses_the_actual_existing_python_host_lock(
         fence.close()
     old_reader = HostLock(directory)
     old_reader.close()
-    assert (directory / "supervisor.lock").stat().st_ino == inode
+    st_after = (directory / "supervisor.lock").stat()
+    assert (
+        st_after.st_ctime_ns if sys.platform == "win32" else st_after.st_ino
+    ) == identity
 
 
 async def test_repeated_cancellation_retains_late_acquisition_until_cleanup(
@@ -120,7 +124,9 @@ async def test_real_process_death_releases_fence_without_deleting_state(
             HostLock(directory)
         child.kill()
         await asyncio.wait_for(child.wait(), 5)
-        assert child.returncode is not None and child.returncode < 0
+        assert child.returncode is not None and (
+            child.returncode != 0 if sys.platform == "win32" else child.returncode < 0
+        )
         later = HostLock(directory)
         later.close()
         assert marker.read_bytes() == b"accepted job identity survives"
@@ -136,22 +142,37 @@ async def test_unsafe_lock_files_refuse_without_journal_side_effects(
     tmp_path: Path, fault: str
 ) -> None:
     """A damaged lock never blocks in open or creates another ownership domain."""
+    from skulk_capability_sdk.storage import open_private_create, secure_directory
+
+    if sys.platform == "win32" and fault == "fifo":
+        pytest.skip("POSIX FIFO is unavailable on Windows")
     directory = tmp_path / "custody"
-    directory.mkdir(mode=0o700)
+    secure_directory(directory)
     lock = directory / "supervisor.lock"
     target = tmp_path / "untouched"
     target.write_bytes(b"untouched")
     if fault == "symlink":
-        lock.symlink_to(target)
+        if sys.platform == "win32":
+            target_dir = tmp_path / "untouched_dir"
+            target_dir.mkdir()
+            proc = await asyncio.create_subprocess_exec(
+                "cmd", "/c", "mklink", "/J", str(lock), str(target_dir)
+            )
+            assert await proc.wait() == 0
+        else:
+            lock.symlink_to(target)
     elif fault == "fifo":
         os.mkfifo(lock, 0o600)
-    else:
-        lock.touch(mode=0o600)
-        if fault == "mode":
-            lock.chmod(0o640)
+    elif fault == "mode":
+        if sys.platform == "win32":
+            lock.write_bytes(b"")
         else:
-            with lock.open("wb") as output:
-                output.truncate(129 * 1024 * 1024)
+            lock.touch(mode=0o600)
+            lock.chmod(0o640)
+    else:
+        fd = open_private_create(lock, exclusive=True)
+        with os.fdopen(fd, "wb") as output:
+            output.truncate(129 * 1024 * 1024)
     with pytest.raises(ValueError):
         await asyncio.wait_for(native.open_process_fence(str(directory)), 3)
     assert target.read_bytes() == b"untouched"

@@ -1,8 +1,4 @@
-#![cfg(unix)]
 //! Shared boundary refusals must occur before recovery or storage mutation.
-use std::fs;
-use std::os::unix::fs::PermissionsExt;
-
 use skulk_capability_kernel::{binding, codec, journal::JournalError};
 
 #[test]
@@ -26,8 +22,7 @@ fn tagged_transport_keeps_numeric_and_unicode_identity_and_refuses_ambiguity() {
 #[test]
 fn invalid_open_cannot_recover_or_create_a_journal() {
     let root = tempfile::tempdir().unwrap();
-    fs::set_permissions(root.path(), fs::Permissions::from_mode(0o700)).unwrap();
-    let path = root.path().join("operations.sqlite");
+    let path = root.path().join("state").join("operations.sqlite");
     for (bounds, now) in [("{}", -1), (r#"{"retain":0}"#, 1), (r#"{"retian":4}"#, 1)] {
         assert!(matches!(
             binding::open(&path, bounds, now),
@@ -40,8 +35,7 @@ fn invalid_open_cannot_recover_or_create_a_journal() {
 #[test]
 fn journal_request_typos_and_missing_time_are_refused_without_changes() {
     let root = tempfile::tempdir().unwrap();
-    fs::set_permissions(root.path(), fs::Permissions::from_mode(0o700)).unwrap();
-    let path = root.path().join("operations.sqlite");
+    let path = root.path().join("state").join("operations.sqlite");
     let mut journal = binding::open(&path, "{}", 10).unwrap();
     let digest = codec::input_digest("s", "{}").unwrap();
     journal.reserve("op", &digest, "{}", "s", 10).unwrap();

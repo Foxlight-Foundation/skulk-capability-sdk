@@ -14,7 +14,6 @@ description = "Shared implementation of Skulk capability contracts and lifecycle
 [dependencies]
 ryu = "=1.0.23"
 rusqlite = { version = "=0.40.2", features = ["bundled"] }
-rustix = { version = "=1.1.5", features = ["process", "fs"] }
 sha2 = "=0.11.0"
 hmac = "=0.13.0"
 subtle = { version = "=2.6.1", default-features = false }
@@ -28,6 +27,19 @@ pep440_rs = "=0.7.3"
 unicode-normalization = "=0.1.23"
 tokio = { version = "=1.53.2", features = ["rt-multi-thread", "net", "io-util", "sync", "time", "macros"] }
 
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "=1.1.5", features = ["process", "fs"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "=0.61.2", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Security_Authorization",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Pipes",
+    "Win32_System_Threading",
+] }
+
 [dev-dependencies]
 tokio = { version = "=1.53.2", features = ["test-util"] }
 serde_json = { version = "=1.0.151", features = ["arbitrary_precision"] }
@@ -40,7 +52,8 @@ lto = "thin"
 codegen-units = 1
 
 [lints.rust]
-unsafe_code = "forbid"
+# Authored unsafe is denied across the crate; only windows_os wraps Win32 ACL/pipe FFI.
+unsafe_code = "deny"
 
 [lints.clippy]
 all = "warn"

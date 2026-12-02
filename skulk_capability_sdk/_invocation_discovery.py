@@ -57,13 +57,16 @@ async def query(
     try:
         async with asyncio.timeout_at(deadline):
             check()
-            reader, writer = await asyncio.open_unix_connection(
+            from ._local_ipc import open_local_connection
+
+            reader, writer = await open_local_connection(
                 native.discovery_socket(source), limit=8192
             )
             check()
             writer.write(packet)
             await writer.drain()
-            writer.write_eof()
+            if writer.can_write_eof():
+                writer.write_eof()
             prefix = await reader.readexactly(4)
             size = int.from_bytes(prefix, "big")
             if not 2 <= size <= 4096:

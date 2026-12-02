@@ -117,3 +117,21 @@ jobs:
             .runtime/author-python.xml
             .runtime/native-app-source.json
           include-hidden-files: true
+  python-windows:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    env:
+      SOURCE_DATE_EPOCH: '1767225600'
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: '0.8.22'
+          python-version: '3.13'
+      - run: uv sync --frozen --all-packages --no-editable --reinstall-package skulk-capability-sdk --reinstall-package skulk-capability-tools
+      - run: uv run --no-sync basedpyright --pythonpath .venv/Scripts/python.exe skulk_capability_sdk tests tools
+      - run: uv run --no-sync ruff check
+      - run: uv run --no-sync ruff format --check
+      - run: uv run --no-sync pytest tests --junitxml=.runtime/app-windows.xml
+      - run: git diff --exit-code

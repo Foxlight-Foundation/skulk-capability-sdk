@@ -84,6 +84,7 @@ mod imp {
 #[cfg(windows)]
 mod imp {
     use super::*;
+    use std::os::windows::io::AsRawHandle;
     use std::sync::atomic::{AtomicU64, Ordering};
     use std::time::Duration;
     use tokio::io::{ReadHalf, WriteHalf};
@@ -91,6 +92,13 @@ mod imp {
     use tokio::sync::Mutex as AsyncMutex;
 
     use crate::windows_os;
+
+    // `mio`'s Windows `NamedPipe::write` copies the entire slice into a heap
+    // buffer and reports `Ready(Ok(buf.len()))` as soon as `WriteFile` returns
+    // `ERROR_IO_PENDING`. Capping each `poll_write` quantum bounds buffered
+    // memory per stream and ensures large `write_all` frames observe real OS
+    // backpressure (`Poll::Pending`) instead of appearing prematurely flushed.
+    const MAX_PIPE_WRITE_BYTES: usize = 16_384;
 
     pub enum PipeStream {
         Client(NamedPipeClient),
@@ -118,9 +126,10 @@ mod imp {
             cx: &mut Context<'_>,
             buf: &[u8],
         ) -> Poll<io::Result<usize>> {
+            let chunk = &buf[..buf.len().min(MAX_PIPE_WRITE_BYTES)];
             match &mut *self {
-                Self::Client(inner) => Pin::new(inner).poll_write(cx, buf),
-                Self::Server(inner) => Pin::new(inner).poll_write(cx, buf),
+                Self::Client(inner) => Pin::new(inner).poll_write(cx, chunk),
+                Self::Server(inner) => Pin::new(inner).poll_write(cx, chunk),
                 Self::Closed => Poll::Ready(Err(io::Error::from(io::ErrorKind::BrokenPipe))),
             }
         }
@@ -135,8 +144,15 @@ mod imp {
 
         fn poll_shutdown(mut self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<io::Result<()>> {
             // Windows named pipes have no half-close (`tokio`'s `poll_shutdown`
-            // is a no-op); every `.shutdown()` in the kernel is terminal stream
-            // closure, so dropping the handle immediately signals EOF to peers.
+            // is a no-op), and `mio`'s `NamedPipe::drop` cancels reads/connects
+            // but leaves an in-flight `Pending` write retaining the pipe handle.
+            // Cancel overlapped I/O first so backpressured closes release the
+            // handle and signal EOF immediately.
+            match &*self {
+                Self::Client(inner) => windows_os::cancel_pipe_io(inner.as_raw_handle(), false),
+                Self::Server(inner) => windows_os::cancel_pipe_io(inner.as_raw_handle(), true),
+                Self::Closed => {}
+            }
             *self = Self::Closed;
             Poll::Ready(Ok(()))
         }

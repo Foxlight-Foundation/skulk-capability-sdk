@@ -46,10 +46,10 @@ use windows_sys::Win32::Storage::FileSystem::{
     LockFileEx, OPEN_ALWAYS, OPEN_EXISTING, PIPE_ACCESS_DUPLEX, READ_CONTROL,
     SECURITY_IDENTIFICATION, SECURITY_SQOS_PRESENT, SYNCHRONIZE, UnlockFileEx,
 };
-use windows_sys::Win32::System::IO::OVERLAPPED;
+use windows_sys::Win32::System::IO::{CancelIoEx, OVERLAPPED};
 use windows_sys::Win32::System::Pipes::{
-    CreateNamedPipeW, GetNamedPipeServerProcessId, PIPE_READMODE_BYTE, PIPE_REJECT_REMOTE_CLIENTS,
-    PIPE_TYPE_BYTE, PIPE_UNLIMITED_INSTANCES, PIPE_WAIT,
+    CreateNamedPipeW, DisconnectNamedPipe, GetNamedPipeServerProcessId, PIPE_READMODE_BYTE,
+    PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_BYTE, PIPE_UNLIMITED_INSTANCES, PIPE_WAIT,
 };
 use windows_sys::Win32::System::Threading::{
     GetCurrentProcess, OpenProcess, OpenProcessToken, PROCESS_QUERY_LIMITED_INFORMATION,
@@ -60,7 +60,7 @@ use crate::journal::JournalError;
 const SYSTEM_SID: &str = "S-1-5-18";
 const ACCESS_ALLOWED_ACE_TYPE_U8: u8 = 0;
 const ACCESS_DENIED_ACE_TYPE_U8: u8 = 1;
-const PIPE_BUFFER_BYTES: u32 = 65_536;
+const PIPE_BUFFER_BYTES: u32 = 16_384;
 
 struct LocalHeapGuard(HLOCAL);
 impl Drop for LocalHeapGuard {
@@ -562,6 +562,15 @@ pub(crate) fn pipe_client_from_handle(
 ) -> io::Result<tokio::net::windows::named_pipe::NamedPipeClient> {
     let raw = std::os::windows::io::IntoRawHandle::into_raw_handle(owned);
     unsafe { tokio::net::windows::named_pipe::NamedPipeClient::from_raw_handle(raw) }
+}
+
+pub(crate) fn cancel_pipe_io(raw_handle: RawHandle, disconnect_server: bool) {
+    unsafe {
+        let _ = CancelIoEx(raw_handle as HANDLE, ptr::null());
+        if disconnect_server {
+            let _ = DisconnectNamedPipe(raw_handle as HANDLE);
+        }
+    }
 }
 
 pub(crate) fn try_lock_exclusive(file: &File) -> io::Result<bool> {

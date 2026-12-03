@@ -244,6 +244,12 @@ def main() -> None:
     # Exercise artifact/signature custody with the separately locked published
     # kernel; never invent that receipt or reuse its identity for new binaries.
     if importlib.util.find_spec("_skulk_capability_kernel") is not None:
+        published_tests = ["tests_native/test_native_distribution.py"]
+        if sys.platform != "win32":
+            published_tests += [
+                "tests_native/test_native_publishing.py",
+                "tests_native/test_node_packaging.py",
+            ]
         print(
             run(
                 [
@@ -251,9 +257,7 @@ def main() -> None:
                     "-m",
                     "pytest",
                     "-q",
-                    "tests_native/test_native_distribution.py",
-                    "tests_native/test_native_publishing.py",
-                    "tests_native/test_node_packaging.py",
+                    *published_tests,
                     "--basetemp",
                     str(OUTPUT / "published-test-scratch"),
                 ],

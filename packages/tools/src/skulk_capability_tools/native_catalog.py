@@ -105,8 +105,8 @@ class NativeCatalogEntry(Contract):
     transfer_bytes: int = Field(
         ge=1, le=67108864 + 536870912, description="Bundle plus complete wheel closure."
     )
-    platforms: tuple[Literal["darwin", "linux"], ...] = Field(
-        min_length=1, max_length=2, description="Declared host systems."
+    platforms: tuple[Literal["darwin", "linux", "win32"], ...] = Field(
+        min_length=1, max_length=3, description="Declared host systems."
     )
     skulk_build_sha256: Digest = Field(description="Qualified Core source provenance.")
     skulk_requires: str = Field(

@@ -20,7 +20,12 @@ from skulk_capability_sdk.contracts import Contract, Digest, Identifier, canonic
 
 from .release_runtime import ROOT_DEPENDENCIES
 from .releases import RELEASE_METADATA_MAX_BYTES
-from .runtime_release import RuntimePlatform, RuntimeWheel, canonical_platform
+from .runtime_release import (
+    RuntimePlatform,
+    RuntimeWheel,
+    canonical_platform,
+    family_operating_system,
+)
 
 _OBJECT = TypeAdapter(dict[str, JsonValue])
 _OBJECTS = TypeAdapter(list[dict[str, JsonValue]])
@@ -278,8 +283,8 @@ class NativeRelease(Contract):
     )
     artifact_size: int = Field(ge=1, le=67108864, description="Exact archive size.")
     manifest: NativeManifest = Field(description="Actual compiled author declaration.")
-    platforms: tuple[Literal["darwin", "linux"], ...] = Field(
-        min_length=1, max_length=2, description="Declared host systems."
+    platforms: tuple[Literal["darwin", "linux", "win32"], ...] = Field(
+        min_length=1, max_length=3, description="Declared host systems."
     )
     python_requires: Literal["==3.13.*"] = Field(
         default="==3.13.*", description="Required interpreter."
@@ -394,7 +399,7 @@ class NativeRuntimeRelease(Contract):
                 "native application requires the version-qualified public SDK"
             )
         family = canonical_platform(self.platform)
-        system = "darwin" if family.startswith("macos-") else family.split("-", 1)[0]
+        system = family_operating_system(family)
         if system not in self.release.platforms:
             raise ValueError("native runtime and release platforms differ")
         cohort = native_cohort(self.kernel.version)

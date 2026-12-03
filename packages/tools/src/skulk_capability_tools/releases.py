@@ -101,8 +101,8 @@ class Release(Contract):
     artifact_name: Literal["bundle.pyz"] = "bundle.pyz"
     artifact_size: int = Field(ge=1, le=64 * 1024 * 1024)
     manifest: Manifest
-    platforms: tuple[Literal["darwin", "linux"], ...] = Field(
-        min_length=1, max_length=2
+    platforms: tuple[Literal["darwin", "linux", "win32"], ...] = Field(
+        min_length=1, max_length=3
     )
     python_requires: Literal["==3.13.*"] = "==3.13.*"
     skulk_build_sha256: Digest

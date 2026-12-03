@@ -108,8 +108,8 @@ class CatalogEntry(Contract):
         description="Everything an install transfers: the artifact plus, for a "
         "runtime-bearing record, every wheel it lists.",
     )
-    platforms: tuple[Literal["darwin", "linux"], ...] = Field(
-        min_length=1, max_length=2
+    platforms: tuple[Literal["darwin", "linux", "win32"], ...] = Field(
+        min_length=1, max_length=3
     )
     skulk_build_sha256: Digest = Field(
         description="Skulk build the release was qualified against; provenance."

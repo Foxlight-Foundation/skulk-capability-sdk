@@ -6,6 +6,8 @@ import hashlib
 import importlib.metadata
 import json
 import os
+import sys
+import tempfile
 from pathlib import Path
 from typing import Literal
 
@@ -13,7 +15,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from pydantic import JsonValue, TypeAdapter
 
 from skulk_capability_sdk.contracts import Denied, Result
-from skulk_capability_sdk.storage import secure_directory
+from skulk_capability_sdk.storage import open_private_create, secure_directory
 from skulk_capability_sdk.wire import ProtocolError
 
 from . import (
@@ -107,7 +109,11 @@ def development(command: str, arguments: list[str]) -> None:
     suffix = hashlib.sha256(
         (str(project) + ("\x00native" if options.native else "")).encode()
     ).hexdigest()[:20]
-    state: Path = options.state or Path(f"/tmp/skulk-cap-{os.getuid()}-{suffix}")
+    state: Path = options.state or (
+        Path(tempfile.gettempdir()) / f"skulk-cap-{suffix}"
+        if sys.platform == "win32"
+        else Path(f"/tmp/skulk-cap-{os.getuid()}-{suffix}")
+    )
     if options.native:
         from .native_development import Chunk, Request
         from .native_development import call as native_call
@@ -162,10 +168,8 @@ def development(command: str, arguments: list[str]) -> None:
             unsuccessful_terminal = False
             try:
                 if command != "debug" and options.output_media is not None:
-                    descriptor = os.open(
-                        options.output_media,
-                        os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
-                        0o600,
+                    descriptor = open_private_create(
+                        options.output_media, exclusive=True
                     )
                     media_file = os.fdopen(descriptor, "wb")
                 async for reply in native_call(state, request):
@@ -253,9 +257,7 @@ def keygen(arguments: list[str]) -> None:
     path: Path = options.private_key
     secure_directory(path.parent)
     key = Ed25519PrivateKey.generate()
-    descriptor = os.open(
-        path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600
-    )
+    descriptor = open_private_create(path, exclusive=True)
     with os.fdopen(descriptor, "wb") as target:
         target.write(key.private_bytes_raw())
         target.flush()

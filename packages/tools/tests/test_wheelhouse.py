@@ -3,6 +3,7 @@
 import hashlib
 import json
 import stat
+import sys
 import time
 from pathlib import Path
 
@@ -27,8 +28,14 @@ from skulk_capability_tools.wheelhouse import (
 )
 
 from skulk_capability_sdk.contracts import Denied
+from skulk_capability_sdk.storage import read_private, secure_directory
 
-FAMILIES = ("macos-arm64", "linux-glibc-x86_64", "linux-glibc-aarch64")
+FAMILIES = (
+    "macos-arm64",
+    "linux-glibc-x86_64",
+    "linux-glibc-aarch64",
+    "windows-x86_64",
+)
 COMMIT = "0123456789abcdef0123456789abcdef01234567"
 
 
@@ -81,6 +88,13 @@ def test_linux_floor_is_glibc_2_28_and_never_the_bare_linux_tag() -> None:
     assert arm[0] == "manylinux_2_28_aarch64"
     assert arm[-2:] == ("manylinux_2_17_aarch64", "manylinux2014_aarch64")
     assert platform_policy("macos-arm64")[0] == "macosx_14_0_arm64"
+    assert platform_policy("windows-x86_64") == ("win_amd64",)
+    win = environment("windows-x86_64")
+    assert (win["sys_platform"], win["os_name"], win["platform_machine"]) == (
+        "win32",
+        "nt",
+        "AMD64",
+    )
 
 
 def test_an_unknown_platform_has_no_policy() -> None:
@@ -146,6 +160,15 @@ def test_the_build_backend_is_locked_by_version_and_hash() -> None:
                 "native-1.0-cp313-cp313-manylinux_2_28_x86_64.whl",
             ),
             "native-1.0-cp311-abi3-macosx_10_9_universal2.whl",
+        ),
+        (
+            "windows-x86_64",
+            (
+                "native-1.0-py3-none-any.whl",
+                "native-1.0-cp313-abi3-win_amd64.whl",
+                "native-1.0-cp313-cp313-win_amd64.whl",
+            ),
+            "native-1.0-cp313-cp313-win_amd64.whl",
         ),
     ],
 )
@@ -273,11 +296,15 @@ def test_the_wheelhouse_holds_exactly_the_closure_owner_only(tmp_path: Path) -> 
         ("native-1.0-cp313-cp313-manylinux_2_28_x86_64.whl", "locked"),
         ("skulk_capability_nodes-0.8.0-py3-none-any.whl", "built"),
     ]
-    assert stat.S_IMODE(output.stat().st_mode) == 0o700
+    if sys.platform != "win32":
+        assert stat.S_IMODE(output.stat().st_mode) == 0o700
     for entry in report.wheels:
         path = output / entry.filename
-        assert stat.S_IMODE(path.stat().st_mode) == 0o600
-        assert hashlib.sha256(path.read_bytes()).hexdigest() == entry.sha256
+        if sys.platform != "win32":
+            assert stat.S_IMODE(path.stat().st_mode) == 0o600
+        assert hashlib.sha256(read_private(path).rstrip(b"") or b"").hexdigest() == (
+            entry.sha256
+        )
 
 
 @pytest.mark.parametrize("fault", ["bytes", "occupied", "platform"])
@@ -285,7 +312,7 @@ def test_a_refused_wheelhouse_writes_nothing(tmp_path: Path, fault: str) -> None
     """Changed bytes, a used directory or a platform gap leave no partial output."""
     output = tmp_path / "wheelhouse"
     if fault == "occupied":
-        output.mkdir(mode=0o700)
+        secure_directory(output)
         (output / "stale.whl").write_bytes(b"stale")
 
     def fetch(file: LockedFile, limit: int) -> bytes:
@@ -420,6 +447,11 @@ def test_same_version_direct_sources_follow_exact_platform_resolution(
             "sys_platform == 'linux' and platform_machine == 'aarch64'",
             "native-0.7.0rc4-cp313-abi3-manylinux_2_34_aarch64.whl",
         ),
+        (
+            FAMILIES[3],
+            "sys_platform == 'win32' and platform_machine == 'AMD64'",
+            "native-0.7.0rc4-cp313-abi3-win_amd64.whl",
+        ),
     ]:
         file = locked(filename)
         dependencies.append(
@@ -457,6 +489,7 @@ def test_same_version_direct_sources_follow_exact_platform_resolution(
     assert {file.filename for file in native_package.wheels} == {chosen.filename}
     assert ("macosx" in chosen.filename) == (family == FAMILIES[0])
     assert ("aarch64" in chosen.filename) == (family == FAMILIES[2])
+    assert ("win_amd64" in chosen.filename) == (family == FAMILIES[3])
 
 
 def test_a_locked_source_reference_is_not_ignored() -> None:
@@ -505,7 +538,7 @@ def _sdk1_legacy_feed(tmp_path: Path, architecture: str) -> tuple[list[str], Pat
     from skulk_capability_sdk.storage import atomic_private
 
     built = tmp_path / "candidate"
-    built.mkdir(mode=0o700)
+    secure_directory(built)
     dependencies = (*ROOT_DEPENDENCIES, "skulk-capability-kernel")
     names = ("skulk-capability-nodes", *dependencies)
     packages: list[LockedPackage] = []

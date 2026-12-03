@@ -135,7 +135,7 @@ class RuntimeRelease(Contract):
         if self.inventory_digest != self.release.dependency_lock_sha256:
             raise ValueError("runtime inventory differs from signed bundle lock")
         family = canonical_platform(self.platform)
-        expected = "darwin" if family.startswith("macos") else family.split("-")[0]
+        expected = family_operating_system(family)
         if expected not in self.release.platforms:
             raise ValueError("bundle and runtime platforms differ")
         return self
@@ -177,6 +177,15 @@ class SignedRuntimeRelease(Contract):
 def canonical_platform(name: str) -> str:
     """Resolve a declared family name, including the ones already signed."""
     return LEGACY_PLATFORMS.get(name, name)
+
+
+def family_operating_system(family: str) -> str:
+    """Map a canonical artifact family to its ``sys.platform`` operating system."""
+    if family.startswith("macos"):
+        return "darwin"
+    if family.startswith("windows"):
+        return "win32"
+    return family.split("-")[0]
 
 
 def _family_parts(name: str) -> tuple[str, str | None, str]:
@@ -223,6 +232,8 @@ def current_platform() -> RuntimePlatform:
     if sys.platform == "linux":
         library, _ = platform.libc_ver()
         return f"linux-{library or 'unknown'}-{architecture}"
+    if sys.platform == "win32":
+        return f"windows-{architecture}"
     return f"{sys.platform}-{architecture}"
 
 

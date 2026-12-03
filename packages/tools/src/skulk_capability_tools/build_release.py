@@ -14,6 +14,7 @@ import time
 import zipfile
 from importlib.resources import files
 from pathlib import Path
+from typing import Literal
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from packaging.utils import canonicalize_name
@@ -160,7 +161,7 @@ def main(argv: list[str] | None = None, nodes: Path | None = None) -> None:
         ),
     )
     args = parser.parse_args(argv)
-    if sys.platform not in ("darwin", "linux"):
+    if sys.platform not in ("darwin", "linux", "win32"):
         parser.error("unsupported release host")
     manifest_raw = read_public(args.manifest, MAX_MANIFEST_BYTES)
     manifest: Manifest | NativeManifest
@@ -313,6 +314,11 @@ def main(argv: list[str] | None = None, nodes: Path | None = None) -> None:
         if wheels
         else dependency_digest()
     )
+    host_platform: Literal["darwin", "linux", "win32"] = (
+        "darwin"
+        if sys.platform == "darwin"
+        else ("win32" if sys.platform == "win32" else "linux")
+    )
     release: Release | NativeRelease
     if isinstance(manifest, NativeManifest):
         release = NativeRelease(
@@ -322,7 +328,7 @@ def main(argv: list[str] | None = None, nodes: Path | None = None) -> None:
             expires_at=args.expires_at,
             artifact_size=len(raw),
             manifest=manifest.with_artifact(hashlib.sha256(raw).hexdigest()),
-            platforms=("darwin" if sys.platform == "darwin" else "linux",),
+            platforms=(host_platform,),
             dependency_lock_sha256=lock,
             skulk_build_sha256=skulk_build,
             state_schema=args.state_schema,
@@ -342,7 +348,7 @@ def main(argv: list[str] | None = None, nodes: Path | None = None) -> None:
                     "executable_sha256": hashlib.sha256(raw).hexdigest(),
                 }
             ),
-            platforms=("darwin" if sys.platform == "darwin" else "linux",),
+            platforms=(host_platform,),
             dependency_lock_sha256=lock,
             skulk_build_sha256=skulk_build,
             state_schema=args.state_schema,

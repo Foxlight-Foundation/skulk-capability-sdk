@@ -12,6 +12,7 @@ import ast
 import importlib
 import importlib.util
 import io
+import os
 import subprocess
 import sys
 import tomllib
@@ -690,6 +691,23 @@ def verify_self_contained(spec: CapabilitySpec, raw: bytes, staged: Path) -> Non
                 f"from {module} import {function}\n"
                 f"assert callable({function}), '{target} is not callable'\n"
             )
+            probe_env = (
+                {
+                    "PYTHONPATH": str(staged),
+                    "SYSTEMROOT": os.environ.get("SYSTEMROOT", r"C:\Windows"),
+                    "PATH": os.pathsep.join(
+                        [
+                            sys.base_prefix,
+                            str(
+                                Path(os.environ.get("SYSTEMROOT", r"C:\Windows"))
+                                / "System32"
+                            ),
+                        ]
+                    ),
+                }
+                if sys.platform == "win32"
+                else {"PYTHONPATH": str(staged), "PATH": "/usr/bin:/bin"}
+            )
             completed = subprocess.run(
                 # -P keeps the working directory off sys.path. Without it the
                 # publisher's own checkout satisfies an import the artifact is
@@ -697,7 +715,7 @@ def verify_self_contained(spec: CapabilitySpec, raw: bytes, staged: Path) -> Non
                 # and the neutral working directory means nothing beside the
                 # archive can answer either.
                 [sys.executable, "-P", "-c", probe],
-                env={"PYTHONPATH": str(staged), "PATH": "/usr/bin:/bin"},
+                env=probe_env,
                 cwd=staged.parent,
                 capture_output=True,
                 timeout=120,

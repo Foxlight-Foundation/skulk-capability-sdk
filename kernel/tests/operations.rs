@@ -51,8 +51,9 @@ fn fixture(
 async fn next(runner: &Runner, kind: &str) -> Command {
     loop {
         // Recovery may still be returning from SQLite's two-second busy wait
-        // after a lock is released. This is not a production latency assertion.
-        let command = timeout(Duration::from_secs(3), runner.bridge.next())
+        // after a lock is released (plus NTFS FlushFileBuffers under parallel
+        // test load on Windows). This is not a production latency assertion.
+        let command = timeout(Duration::from_secs(10), runner.bridge.next())
             .await
             .unwrap()
             .unwrap()
@@ -71,7 +72,7 @@ async fn respond(runner: &Runner, command: &Command, response: &str) {
 async fn state(runner: &Runner, id: &str, expected: &str) {
     // A previous durable write can still be unwinding SQLite's two-second
     // busy wait. This asserts state truth, not a one-second storage latency SLO.
-    timeout(Duration::from_secs(3), async {
+    timeout(Duration::from_secs(10), async {
         loop {
             if runner
                 .status(id.into())

@@ -127,7 +127,7 @@
     "kernel/tests/journal.rs": "1c57a40fd4c93acac94e85652a47000799ee167ed5e63c6a4c3209fb143029cb",
     "kernel/tests/managed.rs": "fa9616c4e46546f31f593562d27e4162c1f3954f385b6f4d695183b37944cbb1",
     "kernel/tests/managed_inference.rs": "99c6f8c4d0a6102a8dc3678f5e451d281a10cf128d2c7b6f10b6f5bb1cefbbea",
-    "kernel/tests/operations.rs": "1721c73832af9f81c1cd91f68eb53d944a461a303d2d1824a1adffff11cf107e",
+    "kernel/tests/operations.rs": "6220dd14d548710f999fb8725307da60ba413f3fcc17e60d215b673ea79135c8",
     "kernel/tests/streams.rs": "e4a474dc7769c2379d06e7da22ec8655f1b3caee57ec1302b147f593d875eb40",
     "kernel/tests/transport.rs": "a6a9b3aac10a41504cd0eb66fafa70c03b4facc492d1369beafb75482017604e",
     "tools/check_calls_profile.py": "a83c752e505b84e16735c13ed5696f6fb89282c3ce86617bea02b4b8ec94f57f",

@@ -17,8 +17,8 @@
     },
     "skulk_capability_sdk/_invocation_discovery.py": {
       "adjustment": "Public stable 0.7.0 feature admission alongside issued cohorts; exact execution contracts and host authority unchanged",
-      "exported_sha256": "e6f86fe4d8656e3df4dec9e61602ed079f8af59a7accb8568a5e687a7cdb0eda",
-      "source_sha256": "e6f86fe4d8656e3df4dec9e61602ed079f8af59a7accb8568a5e687a7cdb0eda"
+      "exported_sha256": "ef5a8a6490df0f7ac12c197106a10701132cd2ddb9ca01f6fbcb678dcc3cb087",
+      "source_sha256": "ef5a8a6490df0f7ac12c197106a10701132cd2ddb9ca01f6fbcb678dcc3cb087"
     },
     "skulk_capability_sdk/_local_ipc.py": {
       "adjustment": "Public cross-platform Windows/POSIX file custody and local IPC; no private host/provider source or imports",
@@ -32,8 +32,8 @@
     },
     "skulk_capability_sdk/application.py": {
       "adjustment": "Public terminal-publication custody fix; no owner/provider source or contract changes",
-      "exported_sha256": "23ddff0b2b1cafdcabb61dca3724f82f0da6fec889bffd28a5e8e4629a85b9b5",
-      "source_sha256": "23ddff0b2b1cafdcabb61dca3724f82f0da6fec889bffd28a5e8e4629a85b9b5"
+      "exported_sha256": "3b9abe671407b07c38ce13a67a20adcd36c64e77f037e3ec1e69ebf6ea5df29e",
+      "source_sha256": "3b9abe671407b07c38ce13a67a20adcd36c64e77f037e3ec1e69ebf6ea5df29e"
     },
     "skulk_capability_sdk/capabilities.py": {
       "adjustment": "Public generic capability interfaces and current package metadata; no private host/provider source",
@@ -89,8 +89,8 @@
     },
     "skulk_capability_sdk/runtime.py": {
       "adjustment": "Public stable 0.7.0 execution cohort admission; earlier issued cohorts retained, no range or private runtime implementation",
-      "exported_sha256": "34a3757069fd4f0b639cfd3a2621b58af5ad4972355e51204fec47f3e60337f1",
-      "source_sha256": "34a3757069fd4f0b639cfd3a2621b58af5ad4972355e51204fec47f3e60337f1"
+      "exported_sha256": "3106f63799ecc0d227ce1b23c591dfce5b9ffa4c24c3adae6f9fef60f10a7b62",
+      "source_sha256": "3106f63799ecc0d227ce1b23c591dfce5b9ffa4c24c3adae6f9fef60f10a7b62"
     },
     "skulk_capability_sdk/serving.py": {
       "exported_sha256": "02d2a9c8fd4136f6e6241f4f21dc2574d437dc2c2c4d70a66c8c3c64df2cf9e5",

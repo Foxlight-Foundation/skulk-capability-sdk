@@ -8,10 +8,10 @@
     "x86_64-pc-windows-msvc"
   ],
   "inputs": {
-    "kernel/Cargo.lock": "4455989c19a702b81f9e506a147a357d28a036d735c65741e254402cfe24e53b",
-    "kernel/Cargo.toml": "f9bb84cc0de5207f8ceef68db4015fcfd39e3a6110902f935067b0d2b7bda6ba",
-    "kernel/bindings/python/Cargo.toml": "ae3f0340a9a6a053901c587d1112ee1264143d0b0125d79d1e9356100cd4d6f6",
-    "kernel/bindings/node/Cargo.toml": "362c034db929e9b35eb43e6ffbf89e28b8b63c15ae16e38b0a8769dce0f24b3e"
+    "kernel/Cargo.lock": "f9fe29ff9b60a0153fb747c2b576394c7e220e835d91bd18e7049d8deea27d85",
+    "kernel/Cargo.toml": "965405919410479429b8f6be41e94728654f1dc297466b5fc33b22041a7c44f5",
+    "kernel/bindings/python/Cargo.toml": "fa1a32ba7ddee0aca70a1d741f45dc8a0684bb747fc261952a168211e55fb6b5",
+    "kernel/bindings/node/Cargo.toml": "b1c6778ac839a6bb7d84b3699863de6f5bc4ec8c2499cc74e43f56dd50c1c30a"
   },
   "packages": [
     {

@@ -37,6 +37,7 @@ async def test_node_discovery_retains_parent_and_its_separate_query_sequence(
     assert importlib.metadata.version("skulk-capability-kernel") in {
         "0.7.0rc7",
         "0.7.0",
+        "0.7.1",
     }
     native = cast(DiscoveryNative, importlib.import_module("_skulk_capability_kernel"))
     source, target = endpoint()

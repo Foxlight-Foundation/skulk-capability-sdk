@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.2 — Windows x86_64 native kernel and Python SDK cohort
+
+- Adopt shared native kernel `0.7.1` across macOS ARM64, glibc Linux x86_64/ARM64,
+  and Windows x86_64 (`win_amd64`), preserving all 14 frozen contract profile digests.
+- Add Windows named-pipe local IPC, NTFS owner+SYSTEM DACL and `LockFileEx` storage
+  custody, and `windows_credential_manager` credential reads in the Python SDK.
+- Advance author tools to `0.2.1` with the `0.7.1` native cohort receipt while
+  retaining issued `1.0.0`, `1.0.1`, tools `0.2.0`, and native `0.7.0` artifacts.
+
 ## 1.0.1 — terminal-publication patch qualification
 
 - Preserve consecutive-call admission when a result reaches the host before its

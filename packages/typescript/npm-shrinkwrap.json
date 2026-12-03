@@ -1,17 +1,17 @@
 {
   "name": "@foxlight/skulk-capability-sdk",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "lockfileVersion": 3,
   "requires": true,
   "packages": {
     "": {
       "name": "@foxlight/skulk-capability-sdk",
-      "version": "1.0.1",
+      "version": "1.0.2",
       "license": "MIT",
       "dependencies": {
-        "@foxlight/skulk-kernel-linux-arm64": "https://github.com/Foxlight-Foundation/skulk-capability-sdk/releases/download/native-v0.7.0/skulk-capability-kernel-0.7.0-linux-glibc-aarch64.tgz",
-        "@foxlight/skulk-kernel-linux-x64": "https://github.com/Foxlight-Foundation/skulk-capability-sdk/releases/download/native-v0.7.0/skulk-capability-kernel-0.7.0-linux-glibc-x86_64.tgz",
-        "@foxlight/skulk-kernel-macos-arm64": "https://github.com/Foxlight-Foundation/skulk-capability-sdk/releases/download/native-v0.7.0/skulk-capability-kernel-0.7.0-macos-arm64.tgz",
+        "@foxlight/skulk-kernel-linux-arm64": "https://github.com/Foxlight-Foundation/skulk-capability-sdk/releases/download/native-v0.7.1/skulk-capability-kernel-0.7.1-linux-glibc-aarch64.tgz",
+        "@foxlight/skulk-kernel-linux-x64": "https://github.com/Foxlight-Foundation/skulk-capability-sdk/releases/download/native-v0.7.1/skulk-capability-kernel-0.7.1-linux-glibc-x86_64.tgz",
+        "@foxlight/skulk-kernel-macos-arm64": "https://github.com/Foxlight-Foundation/skulk-capability-sdk/releases/download/native-v0.7.1/skulk-capability-kernel-0.7.1-macos-arm64.tgz",
         "@types/node": "22.18.0"
       },
       "devDependencies": {
@@ -23,27 +23,27 @@
     },
     "node_modules/@foxlight/skulk-kernel-linux-arm64": {
       "name": "@foxlight/skulk-capability-kernel-qualification",
-      "version": "0.7.0",
-      "resolved": "https://github.com/Foxlight-Foundation/skulk-capability-sdk/releases/download/native-v0.7.0/skulk-capability-kernel-0.7.0-linux-glibc-aarch64.tgz",
-      "integrity": "sha512-HZOkIk/xyh76Olk6r+yzZ3xCYlUQ6Y9nJJBo+IWERt9TVaFEHSnvAEwAqz3TMRFlOu5ulSIArD+8oJ9S6RQmrw==",
+      "version": "0.7.1",
+      "resolved": "https://github.com/Foxlight-Foundation/skulk-capability-sdk/releases/download/native-v0.7.1/skulk-capability-kernel-0.7.1-linux-glibc-aarch64.tgz",
+      "integrity": "sha512-w3MXj0jc18kYEZJ7o4yT/0L0LLSCHR6YLj7cC19XuO/qpwBwe3hsOoYlNDQ6rOOffyeSqFxN5PxpXGBiZ08/uQ==",
       "engines": {
         "node": "^22.18.0"
       }
     },
     "node_modules/@foxlight/skulk-kernel-linux-x64": {
       "name": "@foxlight/skulk-capability-kernel-qualification",
-      "version": "0.7.0",
-      "resolved": "https://github.com/Foxlight-Foundation/skulk-capability-sdk/releases/download/native-v0.7.0/skulk-capability-kernel-0.7.0-linux-glibc-x86_64.tgz",
-      "integrity": "sha512-ll2fF0tI8pj2dv1fcpUAyXt6TLWe8+IhTrJt85JqIGRQ3Nme3rht6sbZta/n12nS+gXXPqE4gO3G+Cq0TIoVZQ==",
+      "version": "0.7.1",
+      "resolved": "https://github.com/Foxlight-Foundation/skulk-capability-sdk/releases/download/native-v0.7.1/skulk-capability-kernel-0.7.1-linux-glibc-x86_64.tgz",
+      "integrity": "sha512-1i/2E9Od/N8GUkShDPpcS+oWbg0Yb+3Yk53xH8vjByG4XaplseOggOPkPRpj0pEcHf2w2NOR/WjGvxwBi2CQ2g==",
       "engines": {
         "node": "^22.18.0"
       }
     },
     "node_modules/@foxlight/skulk-kernel-macos-arm64": {
       "name": "@foxlight/skulk-capability-kernel-qualification",
-      "version": "0.7.0",
-      "resolved": "https://github.com/Foxlight-Foundation/skulk-capability-sdk/releases/download/native-v0.7.0/skulk-capability-kernel-0.7.0-macos-arm64.tgz",
-      "integrity": "sha512-rP6hTtYUbwuqLYy/ysGkri37FCJcdvEHBSIRzxanw5FBKvGiJykovkSgUGy27evsDlsk77pFnwy0cLWZ+ZSB+A==",
+      "version": "0.7.1",
+      "resolved": "https://github.com/Foxlight-Foundation/skulk-capability-sdk/releases/download/native-v0.7.1/skulk-capability-kernel-0.7.1-macos-arm64.tgz",
+      "integrity": "sha512-z6C3VQyZ4tRYmWT8mUIPhmBPhCicd8AsLQ7OK8+6xB05QM3GRkvS6lwRiOM0PJEqxmI4ATGrio9zuGL6Sm/Byg==",
       "engines": {
         "node": "^22.18.0"
       }

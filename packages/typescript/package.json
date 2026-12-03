@@ -1,6 +1,6 @@
 {
   "name": "@foxlight/skulk-capability-sdk",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Public TypeScript authoring and native execution for Skulk capabilities",
   "license": "MIT",
   "type": "module",
@@ -27,9 +27,9 @@
   },
   "dependencies": {
     "@types/node": "22.18.0",
-    "@foxlight/skulk-kernel-linux-arm64": "https://github.com/Foxlight-Foundation/skulk-capability-sdk/releases/download/native-v0.7.0/skulk-capability-kernel-0.7.0-linux-glibc-aarch64.tgz",
-    "@foxlight/skulk-kernel-linux-x64": "https://github.com/Foxlight-Foundation/skulk-capability-sdk/releases/download/native-v0.7.0/skulk-capability-kernel-0.7.0-linux-glibc-x86_64.tgz",
-    "@foxlight/skulk-kernel-macos-arm64": "https://github.com/Foxlight-Foundation/skulk-capability-sdk/releases/download/native-v0.7.0/skulk-capability-kernel-0.7.0-macos-arm64.tgz"
+    "@foxlight/skulk-kernel-linux-arm64": "https://github.com/Foxlight-Foundation/skulk-capability-sdk/releases/download/native-v0.7.1/skulk-capability-kernel-0.7.1-linux-glibc-aarch64.tgz",
+    "@foxlight/skulk-kernel-linux-x64": "https://github.com/Foxlight-Foundation/skulk-capability-sdk/releases/download/native-v0.7.1/skulk-capability-kernel-0.7.1-linux-glibc-x86_64.tgz",
+    "@foxlight/skulk-kernel-macos-arm64": "https://github.com/Foxlight-Foundation/skulk-capability-sdk/releases/download/native-v0.7.1/skulk-capability-kernel-0.7.1-macos-arm64.tgz"
   },
   "devDependencies": {
     "typescript": "5.8.3"

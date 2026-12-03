@@ -25,6 +25,11 @@
       "sha256": "065f37d29700afab633150efa24b0f6d78d63703950e8a1a4b976f698a60c30a",
       "source": "Authored from public native ABI, catalog-four and runtime-five contracts on public SDK base4361305db103fea95e86daf905cc8de3d90dc50f; no private owner/provider implementation imports."
     },
+    "src/skulk_capability_tools/native_cohorts/0.7.0.json": {
+      "origin": "public-release",
+      "sha256": "78edbcc881f26458328af87246379531a9e547f6719be0d328b3a1ce087d991d",
+      "source": "https://github.com/Foxlight-Foundation/skulk-capability-sdk/releases/download/native-v0.7.0/native-candidates.json"
+    },
     "src/skulk_capability_tools/native_cohorts/0.7.0rc3.json": {
       "origin": "public-release",
       "sha256": "da446b54ddd8996ea21cbd61f1155bc1e840ddfff2e36f435ffc973806c865ae",
@@ -45,6 +50,11 @@
       "sha256": "d0b616e5b73111904cbfbc071ce2ad7f0b111624ba02ed5e7649ce6a8ec02de3",
       "source": "https://github.com/Foxlight-Foundation/skulk-capability-sdk/releases/download/native-v0.7.0-rc.7/native-candidates.json"
     },
+    "src/skulk_capability_tools/native_cohorts/0.7.1.json": {
+      "origin": "public-release",
+      "sha256": "7039e908ee9c337809e5047c20e68a75e0fd34f3634e370aad0d4ba30cbe147c",
+      "source": "https://github.com/Foxlight-Foundation/skulk-capability-sdk/releases/download/native-v0.7.1/native-candidates.json"
+    },
     "src/skulk_capability_tools/native_development.py": {
       "origin": "authored",
       "sha256": "7e86187f2f8e358e5d708e92608e5e35c5cdf52a834ef330c9b4544051c3f668",
@@ -57,7 +67,7 @@
     },
     "src/skulk_capability_tools/native_publishing.py": {
       "origin": "authored",
-      "sha256": "9b6e6ffd4095c0d790ba1d3bd849bcc6c89da6d8ff0509765c24431589f82dc7",
+      "sha256": "c19a2a881192518b05dc7b17f93402b3e42d8672464a20b8ab89b1431923ba99",
       "source": "Authored after public SDK base e18d7681a077c5fd458ac5c5f64d724a2413ece4 using public native ABI and public Core release3/runtime5 contracts; no owner implementation imports."
     },
     "src/skulk_capability_tools/native_runtime_recipe.py": {
@@ -89,11 +99,6 @@
       "origin": "authored",
       "sha256": "6e735aa2aa8d5472321ad4e8e185c35c7fa7a747521a683d47f134cd98504408",
       "source": "Authored from public native ABI, catalog-four and runtime-five contracts on public SDK base4361305db103fea95e86daf905cc8de3d90dc50f; no private owner/provider implementation imports."
-    },
-    "src/skulk_capability_tools/native_cohorts/0.7.0.json": {
-      "sha256": "78edbcc881f26458328af87246379531a9e547f6719be0d328b3a1ce087d991d",
-      "origin": "public-release",
-      "source": "https://github.com/Foxlight-Foundation/skulk-capability-sdk/releases/download/native-v0.7.0/native-candidates.json"
     }
   },
   "format": 2,

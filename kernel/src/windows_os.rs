@@ -79,7 +79,7 @@ impl Drop for LocalHeapGuard {
 struct HandleGuard(HANDLE);
 impl Drop for HandleGuard {
     fn drop(&mut self) {
-        if !self.0.is_null() && self.0 != INVALID_HANDLE_VALUE {
+        if !self.0.is_null() && !ptr::eq(self.0, INVALID_HANDLE_VALUE) {
             unsafe {
                 let _ = CloseHandle(self.0);
             }
@@ -392,7 +392,7 @@ pub(crate) fn private_directory(path: &Path) -> Result<(), JournalError> {
             ptr::null_mut(),
         )
     };
-    if handle.is_null() || handle == INVALID_HANDLE_VALUE {
+    if handle.is_null() || ptr::eq(handle, INVALID_HANDLE_VALUE) {
         return Err(JournalError::Io(io::Error::last_os_error()));
     }
     let owned = unsafe { OwnedHandle::from_raw_handle(handle.cast()) };
@@ -444,7 +444,7 @@ pub(crate) fn open_private_file(
             ptr::null_mut(),
         )
     };
-    if handle.is_null() || handle == INVALID_HANDLE_VALUE {
+    if handle.is_null() || ptr::eq(handle, INVALID_HANDLE_VALUE) {
         return Err(JournalError::Io(io::Error::last_os_error()));
     }
     let file = unsafe { File::from_raw_handle(handle.cast()) };
@@ -524,7 +524,7 @@ pub(crate) fn create_private_pipe_instance(
             &raw const sa,
         )
     };
-    if handle.is_null() || handle == INVALID_HANDLE_VALUE {
+    if handle.is_null() || ptr::eq(handle, INVALID_HANDLE_VALUE) {
         return Err(io::Error::last_os_error());
     }
     Ok(unsafe { OwnedHandle::from_raw_handle(handle.cast()) })
@@ -544,7 +544,7 @@ pub(crate) fn open_private_pipe_client_once(pipe_path: &str) -> io::Result<Optio
             ptr::null_mut(),
         )
     };
-    if handle.is_null() || handle == INVALID_HANDLE_VALUE {
+    if handle.is_null() || ptr::eq(handle, INVALID_HANDLE_VALUE) {
         let err = io::Error::last_os_error();
         if err.raw_os_error() == Some(ERROR_PIPE_BUSY as i32) {
             return Ok(None);
@@ -657,7 +657,7 @@ pub(crate) fn create_exclusive_private_file(path: &Path) -> Result<File, Journal
             ptr::null_mut(),
         )
     };
-    if handle.is_null() || handle == INVALID_HANDLE_VALUE {
+    if handle.is_null() || ptr::eq(handle, INVALID_HANDLE_VALUE) {
         return Err(JournalError::Io(io::Error::last_os_error()));
     }
     let file = unsafe { File::from_raw_handle(handle.cast()) };
@@ -706,7 +706,7 @@ fn read_bounded_private_file(
 
 pub(crate) fn read_private_stdin(limit: u64) -> Result<Vec<u8>, JournalError> {
     let raw = io::stdin().as_raw_handle();
-    if raw.is_null() || raw as HANDLE == INVALID_HANDLE_VALUE {
+    if raw.is_null() || ptr::eq(raw, INVALID_HANDLE_VALUE) {
         return Err(JournalError::PrivateFile);
     }
     let current = unsafe { GetCurrentProcess() };
@@ -723,7 +723,7 @@ pub(crate) fn read_private_stdin(limit: u64) -> Result<Vec<u8>, JournalError> {
         )
     } == FALSE
         || duplicated.is_null()
-        || duplicated == INVALID_HANDLE_VALUE
+        || ptr::eq(duplicated, INVALID_HANDLE_VALUE)
     {
         return Err(JournalError::PrivateFile);
     }
@@ -736,7 +736,7 @@ pub(crate) fn consume_private_handle(raw_handle: u64, limit: u64) -> Result<Vec<
         return Err(JournalError::PrivateFile);
     };
     let handle = value as HANDLE;
-    if value == 0 || handle == INVALID_HANDLE_VALUE {
+    if value == 0 || ptr::eq(handle, INVALID_HANDLE_VALUE) {
         return Err(JournalError::PrivateFile);
     }
     let file = unsafe { File::from_raw_handle(value as RawHandle) };
@@ -766,7 +766,7 @@ pub(crate) fn measure_trusted_file(
             ptr::null_mut(),
         )
     };
-    if handle.is_null() || handle == INVALID_HANDLE_VALUE {
+    if handle.is_null() || ptr::eq(handle, INVALID_HANDLE_VALUE) {
         return Err(JournalError::Io(io::Error::last_os_error()));
     }
     let mut file = unsafe { File::from_raw_handle(handle.cast()) };

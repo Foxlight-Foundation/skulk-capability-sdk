@@ -28,11 +28,6 @@ declare class NativeProcessFence {
   private constructor();
   close(): void;
 }
-declare class NativeDiscoveryExchange {
-  constructor();
-  execute(startup: string, packet: Buffer, seconds: number): Promise<Buffer>;
-  close(): void;
-}
 declare class NativeJournal {
   constructor(path: string, boundsJson: string, now: number);
   transact(request: string): string;
@@ -166,7 +161,9 @@ declare const native: {
   measureTrustedFile(path: string, maximum: number, followFinalLink: boolean): Promise<string>;
   readPrivateStdin(maximum: number): Buffer;
   consumePrivateSelectionHandle(handle: string, maximum: number): Buffer;
-  NativeDiscoveryExchange: typeof NativeDiscoveryExchange;
+  openDiscoveryExchange(): string;
+  closeDiscoveryExchange(id: string): void;
+  executeDiscoveryExchange(id: string, startup: string, packet: Buffer, seconds: number): Promise<Buffer>;
 /** Independent optional parent-bound metadata protocol fingerprint. */
 discoveryProfileDigest(): string;
 /** Private sibling of an admitted startup; no ambient endpoint fallback. */

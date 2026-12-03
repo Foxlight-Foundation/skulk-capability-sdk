@@ -31,7 +31,7 @@ for (const [count, rich, depth] of [[64, true, 0], [1000, false, 0], [1, false, 
   });
 }
 
-test('NativeDiscoveryExchange exchanges framed replies and cancels silent servers cleanly', async () => {
+test('discovery exchange functions exchange framed replies and cancel silent servers cleanly', async () => {
   const {root, path, listenPath} = localEndpoint('skulk-disc-ex-', 'discovery.sock');
   const startupObj = JSON.parse(fixture.cases[0].request.startup);
   startupObj.socket = path.replace(/discovery\.sock$/, 'control.sock');
@@ -44,8 +44,17 @@ test('NativeDiscoveryExchange exchanges framed replies and cancels silent server
 
   try {
     // Missing endpoint -> ENOENT
-    const missing = new native.NativeDiscoveryExchange();
-    await assert.rejects(missing.execute(startup, packet, 2.0), /ENOENT/);
+    const missingId = native.openDiscoveryExchange();
+    try {
+      await assert.rejects(native.executeDiscoveryExchange(missingId, startup, packet, 2.0), /ENOENT/);
+    } finally {
+      native.closeDiscoveryExchange(missingId);
+    }
+
+    // Pre-closed exchange -> ECANCELLED
+    const preClosedId = native.openDiscoveryExchange();
+    native.closeDiscoveryExchange(preClosedId);
+    await assert.rejects(native.executeDiscoveryExchange(preClosedId, startup, packet, 2.0), /ECANCELLED/);
 
     // Roundtrip exchange
     let silent = false;
@@ -67,17 +76,18 @@ test('NativeDiscoveryExchange exchanges framed replies and cancels silent server
     server.listen(listenPath);
     await once(server, 'listening');
     try {
-      const ex = new native.NativeDiscoveryExchange();
-      const raw = await ex.execute(startup, packet, 5.0);
+      const exId = native.openDiscoveryExchange();
+      const raw = await native.executeDiscoveryExchange(exId, startup, packet, 5.0);
+      native.closeDiscoveryExchange(exId);
       const decoded = native.discoveryResponse(startup, reqMeta, raw);
       assert.equal(decoded.error ?? null, null);
       assert.equal(decoded.payload.toString('utf8'), '[]');
 
       // Cancellation while server stays silent
       silent = true;
-      const exCancel = new native.NativeDiscoveryExchange();
-      setTimeout(() => exCancel.close(), 40);
-      await assert.rejects(exCancel.execute(startup, packet, 10.0), /ECANCELLED/);
+      const cancelId = native.openDiscoveryExchange();
+      setTimeout(() => native.closeDiscoveryExchange(cancelId), 40);
+      await assert.rejects(native.executeDiscoveryExchange(cancelId, startup, packet, 10.0), /ECANCELLED/);
     } finally {
       for (const s of sockets) s.destroy();
       server.close();

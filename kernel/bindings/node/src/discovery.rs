@@ -98,3 +98,51 @@ pub fn discovery_response(
         payload: Buffer::from(payload),
     })
 }
+
+/// Cancellable native discovery exchange over `UnixStream` or verified Win32 named pipe.
+#[napi]
+pub struct NativeDiscoveryExchange {
+    inner: discovery::Exchange,
+}
+
+impl Default for NativeDiscoveryExchange {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+#[napi]
+impl NativeDiscoveryExchange {
+    #[napi(constructor)]
+    pub fn new() -> Self {
+        Self {
+            inner: discovery::Exchange::new(),
+        }
+    }
+
+    #[napi]
+    pub fn close(&self) {
+        self.inner.close();
+    }
+
+    #[napi]
+    pub async fn execute(
+        &self,
+        startup: Utf16String,
+        packet: Buffer,
+        seconds: f64,
+    ) -> Result<Buffer> {
+        if !seconds.is_finite() || seconds < 0.0 {
+            return Err(napi::Error::new(
+                napi::Status::InvalidArg,
+                "invalid discovery timeout",
+            ));
+        }
+        let startup = portable_text(startup)?;
+        self.inner
+            .execute(&startup, &packet, seconds)
+            .await
+            .map(Buffer::from)
+            .map_err(|code| napi::Error::new(napi::Status::GenericFailure, code))
+    }
+}

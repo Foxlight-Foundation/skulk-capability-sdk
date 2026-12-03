@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import {once} from 'node:events';
+import {readFileSync, rmSync} from 'node:fs';
 import {createRequire} from 'node:module';
+import {createServer} from 'node:net';
 import {test} from 'node:test';
+import {localEndpoint} from './_local_endpoint.mjs';
 const native = createRequire(import.meta.url)('../dist/kernel.node');
 const fixture = JSON.parse(readFileSync(new URL('../../../contracts/discovery-v1-cases.json', import.meta.url), 'utf8'));
 const template = JSON.parse(readFileSync(new URL('../../../contracts/discovery-offer.json', import.meta.url), 'utf8'));
@@ -27,3 +30,60 @@ for (const [count, rich, depth] of [[64, true, 0], [1000, false, 0], [1, false, 
     assert.deepEqual(result.payload, body);
   });
 }
+
+test('NativeDiscoveryExchange exchanges framed replies and cancels silent servers cleanly', async () => {
+  const {root, path, listenPath} = localEndpoint('skulk-disc-ex-', 'discovery.sock');
+  const startupObj = JSON.parse(fixture.cases[0].request.startup);
+  startupObj.socket = path.replace(/discovery\.sock$/, 'control.sock');
+  const startup = native.managedV2ContractJson('Startup', JSON.stringify(startupObj)).toString('utf8');
+  const context = fixture.cases[0].request.context;
+  const parent = fixture.cases[0].request.parent;
+  const packet = native.discoveryRequest(startup, context, parent, '1');
+  const reqMeta = native.decodeDiscoveryFrame(packet).metadata.toString('utf8');
+  const validReply = native.discoveryReply(startup, reqMeta, Buffer.from('[]'), null);
+
+  try {
+    // Missing endpoint -> ENOENT
+    const missing = new native.NativeDiscoveryExchange();
+    await assert.rejects(missing.execute(startup, packet, 2.0), /ENOENT/);
+
+    // Roundtrip exchange
+    let silent = false;
+    const sockets = new Set();
+    const server = createServer({allowHalfOpen: true}, sock => {
+      sockets.add(sock);
+      sock.on('close', () => sockets.delete(sock));
+      let buf = Buffer.alloc(0);
+      sock.on('data', chunk => {
+        buf = Buffer.concat([buf, chunk]);
+        if (buf.length >= 4) {
+          const len = buf.readUInt32BE(0);
+          if (buf.length >= 4 + len && !silent) {
+            sock.end(validReply);
+          }
+        }
+      });
+    });
+    server.listen(listenPath);
+    await once(server, 'listening');
+    try {
+      const ex = new native.NativeDiscoveryExchange();
+      const raw = await ex.execute(startup, packet, 5.0);
+      const decoded = native.discoveryResponse(startup, reqMeta, raw);
+      assert.equal(decoded.error ?? null, null);
+      assert.equal(decoded.payload.toString('utf8'), '[]');
+
+      // Cancellation while server stays silent
+      silent = true;
+      const exCancel = new native.NativeDiscoveryExchange();
+      setTimeout(() => exCancel.close(), 40);
+      await assert.rejects(exCancel.execute(startup, packet, 10.0), /ECANCELLED/);
+    } finally {
+      for (const s of sockets) s.destroy();
+      server.close();
+      await once(server, 'close');
+    }
+  } finally {
+    rmSync(root, {recursive: true, force: true});
+  }
+});

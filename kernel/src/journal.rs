@@ -4,9 +4,10 @@
 //! Recovery never submits work. Accepted and uncertain jobs retain their identity
 //! and remain visible for reconciliation; pruning cannot erase that obligation.
 
-use std::fs::File;
+use std::fs::{self, File};
 #[cfg(unix)]
-use std::fs::{self, DirBuilder, OpenOptions, TryLockError};
+use std::fs::{DirBuilder, OpenOptions, TryLockError};
+use std::io::{Read, Write};
 #[cfg(unix)]
 use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
@@ -15,6 +16,8 @@ use std::time::{Duration, Instant};
 use rusqlite::{
     Connection, OpenFlags, OptionalExtension, Transaction, TransactionBehavior, params,
 };
+#[cfg(unix)]
+use sha2::{Digest, Sha256};
 use thiserror::Error;
 
 use crate::codec;
@@ -714,6 +717,11 @@ impl Ownership {
 }
 
 #[doc(hidden)]
+pub fn ensure_private_directory(path: &Path) -> Result<()> {
+    private_directory(path)
+}
+
+#[doc(hidden)]
 pub fn ensure_private_file(path: &Path) -> Result<File> {
     if let Some(parent) = path.parent()
         && !parent.as_os_str().is_empty()
@@ -721,6 +729,190 @@ pub fn ensure_private_file(path: &Path) -> Result<File> {
         private_directory(parent)?;
     }
     private_file(path, MAX_DATABASE_BYTES)
+}
+
+#[cfg(unix)]
+fn open_existing_private_file(path: &Path, limit: u64) -> Result<File> {
+    let mut options = OpenOptions::new();
+    options
+        .read(true)
+        .custom_flags((rustix::fs::OFlags::NOFOLLOW | rustix::fs::OFlags::NONBLOCK).bits() as i32);
+    let file = options.open(path)?;
+    let info = file.metadata()?;
+    if !info.is_file()
+        || info.uid() != rustix::process::getuid().as_raw()
+        || info.mode() & 0o077 != 0
+    {
+        return Err(JournalError::PrivateFile);
+    }
+    if info.len() > limit {
+        return Err(JournalError::FileSize);
+    }
+    Ok(file)
+}
+
+#[cfg(windows)]
+fn open_existing_private_file(path: &Path, limit: u64) -> Result<File> {
+    crate::windows_os::open_private_file(path, Some(limit), false, false, false)
+}
+
+#[doc(hidden)]
+pub fn validate_private_file(path: &Path, limit: u64) -> Result<()> {
+    let _ = open_existing_private_file(path, limit)?;
+    Ok(())
+}
+
+#[doc(hidden)]
+pub fn read_private_file(path: &Path, limit: u64) -> Result<Vec<u8>> {
+    let mut file = open_existing_private_file(path, limit)?;
+    let mut bytes = Vec::new();
+    (&mut file)
+        .take(limit.saturating_add(1))
+        .read_to_end(&mut bytes)?;
+    if u64::try_from(bytes.len()).unwrap_or(u64::MAX) > limit {
+        return Err(JournalError::FileSize);
+    }
+    Ok(bytes)
+}
+
+#[cfg(unix)]
+fn create_exclusive_private_file(path: &Path) -> Result<File> {
+    let mut options = OpenOptions::new();
+    options
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .custom_flags(rustix::fs::OFlags::NOFOLLOW.bits() as i32);
+    Ok(options.open(path)?)
+}
+
+#[cfg(windows)]
+fn create_exclusive_private_file(path: &Path) -> Result<File> {
+    crate::windows_os::create_exclusive_private_file(path)
+}
+
+#[doc(hidden)]
+pub fn write_private_file_atomic(
+    root: &Path,
+    path: &Path,
+    temporary_name: &str,
+    bytes: &[u8],
+) -> Result<()> {
+    if temporary_name.is_empty() || temporary_name.contains(['/', '\\', '\0']) {
+        return Err(JournalError::Invalid);
+    }
+    private_directory(root)?;
+    let temporary = root.join(temporary_name);
+    let result = (|| -> Result<()> {
+        {
+            let mut stage = create_exclusive_private_file(&temporary)?;
+            stage.write_all(bytes)?;
+            stage.sync_all()?;
+        }
+        fs::rename(&temporary, path)?;
+        #[cfg(unix)]
+        {
+            let mut dir_opts = OpenOptions::new();
+            dir_opts
+                .read(true)
+                .custom_flags(rustix::fs::OFlags::DIRECTORY.bits() as i32);
+            let parent = dir_opts.open(root)?;
+            parent.sync_all()?;
+        }
+        Ok(())
+    })();
+    if result.is_err() {
+        let _ = fs::remove_file(&temporary);
+    }
+    result
+}
+
+#[cfg(unix)]
+#[doc(hidden)]
+pub fn measure_trusted_file(path: &Path, limit: u64, follow_final_link: bool) -> Result<String> {
+    let flags = if follow_final_link {
+        rustix::fs::OFlags::NONBLOCK
+    } else {
+        rustix::fs::OFlags::NOFOLLOW | rustix::fs::OFlags::NONBLOCK
+    };
+    let mut options = OpenOptions::new();
+    options.read(true).custom_flags(flags.bits() as i32);
+    let mut file = options.open(path)?;
+    let before = file.metadata()?;
+    let uid = rustix::process::getuid().as_raw();
+    if !before.is_file() || (before.uid() != 0 && before.uid() != uid) || before.mode() & 0o022 != 0
+    {
+        return Err(JournalError::PrivateFile);
+    }
+    if before.len() > limit {
+        return Err(JournalError::FileSize);
+    }
+    let mut hasher = Sha256::new();
+    let mut buf = [0u8; 65_536];
+    let mut consumed = 0u64;
+    loop {
+        let count = file.read(&mut buf)?;
+        if count == 0 {
+            break;
+        }
+        consumed = consumed.saturating_add(u64::try_from(count).unwrap_or(u64::MAX));
+        if consumed > limit {
+            return Err(JournalError::FileSize);
+        }
+        hasher.update(&buf[..count]);
+    }
+    let after = file.metadata()?;
+    if consumed != before.len()
+        || (
+            before.dev(),
+            before.ino(),
+            before.len(),
+            before.mtime(),
+            before.mtime_nsec(),
+        ) != (
+            after.dev(),
+            after.ino(),
+            after.len(),
+            after.mtime(),
+            after.mtime_nsec(),
+        )
+    {
+        return Err(JournalError::PrivateFile);
+    }
+    Ok(hasher
+        .finalize()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect())
+}
+
+#[cfg(windows)]
+#[doc(hidden)]
+pub fn measure_trusted_file(path: &Path, limit: u64, follow_final_link: bool) -> Result<String> {
+    crate::windows_os::measure_trusted_file(path, limit, follow_final_link)
+}
+
+#[doc(hidden)]
+pub async fn measure_trusted_file_async(
+    path: PathBuf,
+    limit: u64,
+    follow_final_link: bool,
+) -> Result<String> {
+    tokio::task::spawn_blocking(move || measure_trusted_file(&path, limit, follow_final_link))
+        .await
+        .map_err(|_| JournalError::Busy)?
+}
+
+#[cfg(windows)]
+#[doc(hidden)]
+pub fn read_private_stdin(limit: u64) -> Result<Vec<u8>> {
+    crate::windows_os::read_private_stdin(limit)
+}
+
+#[cfg(windows)]
+#[doc(hidden)]
+pub fn consume_private_handle(raw_handle: u64, limit: u64) -> Result<Vec<u8>> {
+    crate::windows_os::consume_private_handle(raw_handle, limit)
 }
 
 #[cfg(windows)]

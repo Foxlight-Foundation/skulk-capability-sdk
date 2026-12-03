@@ -43,6 +43,7 @@ async def query(
         "0.7.0rc7",
         "0.7.0",
         "0.7.1",
+        "0.7.2",
     }:
         raise DiscoveryError("unsupported")
     native = cast(NativeDiscovery, native_module())

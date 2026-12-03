@@ -15,16 +15,18 @@
 
 use std::ffi::OsStr;
 use std::fs::File;
-use std::io;
+use std::io::{self, Read, Seek, SeekFrom};
 use std::os::windows::ffi::OsStrExt;
 use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle, RawHandle};
 use std::path::{Path, PathBuf};
 use std::ptr;
 use std::sync::OnceLock;
 
+use sha2::{Digest, Sha256};
 use windows_sys::Win32::Foundation::{
-    CloseHandle, ERROR_ALREADY_EXISTS, ERROR_IO_PENDING, ERROR_LOCK_VIOLATION, ERROR_PIPE_BUSY,
-    FALSE, GENERIC_READ, GENERIC_WRITE, HANDLE, HLOCAL, INVALID_HANDLE_VALUE, LocalFree,
+    CloseHandle, DUPLICATE_SAME_ACCESS, DuplicateHandle, ERROR_ALREADY_EXISTS, ERROR_IO_PENDING,
+    ERROR_LOCK_VIOLATION, ERROR_PIPE_BUSY, FALSE, GENERIC_READ, GENERIC_WRITE, HANDLE, HLOCAL,
+    INVALID_HANDLE_VALUE, LocalFree,
 };
 use windows_sys::Win32::Security::Authorization::{
     ConvertSidToStringSidW, ConvertStringSecurityDescriptorToSecurityDescriptorW, GetSecurityInfo,
@@ -37,7 +39,7 @@ use windows_sys::Win32::Security::{
     TOKEN_ADJUST_DEFAULT, TOKEN_OWNER, TOKEN_QUERY, TOKEN_USER, TokenOwner, TokenUser,
 };
 use windows_sys::Win32::Storage::FileSystem::{
-    BY_HANDLE_FILE_INFORMATION, CreateDirectoryW, CreateFileW, FILE_APPEND_DATA,
+    BY_HANDLE_FILE_INFORMATION, CREATE_NEW, CreateDirectoryW, CreateFileW, FILE_APPEND_DATA,
     FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_NORMAL, FILE_ATTRIBUTE_REPARSE_POINT,
     FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_FIRST_PIPE_INSTANCE, FILE_FLAG_OPEN_REPARSE_POINT,
     FILE_FLAG_OVERLAPPED, FILE_GENERIC_READ, FILE_GENERIC_WRITE, FILE_READ_ATTRIBUTES,
@@ -58,6 +60,7 @@ use windows_sys::Win32::System::Threading::{
 use crate::journal::JournalError;
 
 const SYSTEM_SID: &str = "S-1-5-18";
+const ADMINISTRATORS_SID: &str = "S-1-5-32-544";
 const ACCESS_ALLOWED_ACE_TYPE_U8: u8 = 0;
 const ACCESS_DENIED_ACE_TYPE_U8: u8 = 1;
 const PIPE_BUFFER_BYTES: u32 = 16_384;
@@ -214,9 +217,18 @@ fn build_security_descriptor(sddl: &str) -> io::Result<(PSECURITY_DESCRIPTOR, Lo
     Ok((sd, LocalHeapGuard(sd)))
 }
 
-fn is_handle_owner_only(raw_handle: RawHandle) -> bool {
+fn check_handle_acl(
+    raw_handle: RawHandle,
+    require_protected: bool,
+    allow_administrators: bool,
+) -> bool {
     let Ok(expected_sid) = current_process_sid() else {
         return false;
+    };
+    let is_allowed = |sid: &str| {
+        sid == expected_sid
+            || sid == SYSTEM_SID
+            || (allow_administrators && sid == ADMINISTRATORS_SID)
     };
     let mut owner_sid: PSID = ptr::null_mut();
     let mut dacl: *mut ACL = ptr::null_mut();
@@ -240,16 +252,23 @@ fn is_handle_owner_only(raw_handle: RawHandle) -> bool {
     let Ok(actual_owner) = (unsafe { sid_to_string(owner_sid) }) else {
         return false;
     };
-    if actual_owner != expected_sid || dacl.is_null() {
+    let owner_ok = if allow_administrators {
+        is_allowed(&actual_owner)
+    } else {
+        actual_owner == expected_sid
+    };
+    if !owner_ok || dacl.is_null() {
         return false;
     }
-    let mut control = 0u16;
-    let mut revision = 0u32;
-    if unsafe { GetSecurityDescriptorControl(sd, &mut control, &mut revision) } == FALSE {
-        return false;
-    }
-    if (control & SE_DACL_PROTECTED) == 0 {
-        return false;
+    if require_protected {
+        let mut control = 0u16;
+        let mut revision = 0u32;
+        if unsafe { GetSecurityDescriptorControl(sd, &mut control, &mut revision) } == FALSE {
+            return false;
+        }
+        if (control & SE_DACL_PROTECTED) == 0 {
+            return false;
+        }
     }
     let mut size_info = ACL_SIZE_INFORMATION {
         AceCount: 0,
@@ -304,12 +323,20 @@ fn is_handle_owner_only(raw_handle: RawHandle) -> bool {
         let Ok(trustee) = (unsafe { sid_to_string(trustee_sid) }) else {
             return false;
         };
-        if trustee != expected_sid && trustee != SYSTEM_SID {
+        if !is_allowed(&trustee) {
             return false;
         }
         offset += ace_size;
     }
     true
+}
+
+fn is_handle_owner_only(raw_handle: RawHandle) -> bool {
+    check_handle_acl(raw_handle, true, false)
+}
+
+fn is_handle_trusted_runtime_file(raw_handle: RawHandle) -> bool {
+    check_handle_acl(raw_handle, false, true)
 }
 
 pub(crate) fn strip_verbatim_prefix(path: PathBuf) -> PathBuf {
@@ -607,4 +634,200 @@ pub(crate) fn unlock_exclusive(file: &File) {
     overlapped.Anonymous.Anonymous.Offset = 0xFFFF_FFFF;
     overlapped.Anonymous.Anonymous.OffsetHigh = 0x7FFF_FFFF;
     let _ = unsafe { UnlockFileEx(file.as_raw_handle() as HANDLE, 0, 1, 0, &raw mut overlapped) };
+}
+
+pub(crate) fn create_exclusive_private_file(path: &Path) -> Result<File, JournalError> {
+    let sid = current_process_sid().map_err(JournalError::Io)?;
+    let sddl = format!("O:{sid}D:P(A;;FA;;;{sid})(A;;FA;;;SY)");
+    let (sd, _sd_guard) = build_security_descriptor(&sddl).map_err(JournalError::Io)?;
+    let sa = SECURITY_ATTRIBUTES {
+        nLength: u32::try_from(std::mem::size_of::<SECURITY_ATTRIBUTES>()).unwrap_or(0),
+        lpSecurityDescriptor: sd,
+        bInheritHandle: FALSE,
+    };
+    let wide = wide_null(path.as_os_str()).map_err(JournalError::Io)?;
+    let handle = unsafe {
+        CreateFileW(
+            wide.as_ptr(),
+            FILE_GENERIC_READ | FILE_GENERIC_WRITE | READ_CONTROL | FILE_READ_ATTRIBUTES,
+            FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+            &raw const sa,
+            CREATE_NEW,
+            FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OPEN_REPARSE_POINT,
+            ptr::null_mut(),
+        )
+    };
+    if handle.is_null() || handle == INVALID_HANDLE_VALUE {
+        return Err(JournalError::Io(io::Error::last_os_error()));
+    }
+    let file = unsafe { File::from_raw_handle(handle.cast()) };
+    let raw = file.as_raw_handle();
+    if unsafe { GetFileType(raw as HANDLE) } != FILE_TYPE_DISK || !is_handle_owner_only(raw) {
+        return Err(JournalError::PrivateFile);
+    }
+    Ok(file)
+}
+
+fn read_bounded_private_file(
+    mut file: File,
+    limit: u64,
+    seek_start: bool,
+) -> Result<Vec<u8>, JournalError> {
+    let raw = file.as_raw_handle();
+    if unsafe { GetFileType(raw as HANDLE) } != FILE_TYPE_DISK {
+        return Err(JournalError::PrivateFile);
+    }
+    let mut info: BY_HANDLE_FILE_INFORMATION = unsafe { std::mem::zeroed() };
+    if unsafe { GetFileInformationByHandle(raw as HANDLE, &mut info) } == FALSE {
+        return Err(JournalError::Io(io::Error::last_os_error()));
+    }
+    if (info.dwFileAttributes & (FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_DIRECTORY)) != 0
+        || !is_handle_owner_only(raw)
+    {
+        return Err(JournalError::PrivateFile);
+    }
+    let size = (u64::from(info.nFileSizeHigh) << 32) | u64::from(info.nFileSizeLow);
+    if size > limit {
+        return Err(JournalError::FileSize);
+    }
+    if seek_start {
+        file.seek(SeekFrom::Start(0))?;
+    }
+    let cap = usize::try_from(size.min(limit)).unwrap_or(0);
+    let mut bytes = Vec::with_capacity(cap);
+    (&mut file)
+        .take(limit.saturating_add(1))
+        .read_to_end(&mut bytes)?;
+    if u64::try_from(bytes.len()).unwrap_or(u64::MAX) > limit {
+        return Err(JournalError::FileSize);
+    }
+    Ok(bytes)
+}
+
+pub(crate) fn read_private_stdin(limit: u64) -> Result<Vec<u8>, JournalError> {
+    let raw = io::stdin().as_raw_handle();
+    if raw.is_null() || raw as HANDLE == INVALID_HANDLE_VALUE {
+        return Err(JournalError::PrivateFile);
+    }
+    let current = unsafe { GetCurrentProcess() };
+    let mut duplicated: HANDLE = ptr::null_mut();
+    if unsafe {
+        DuplicateHandle(
+            current,
+            raw as HANDLE,
+            current,
+            &mut duplicated,
+            0,
+            FALSE,
+            DUPLICATE_SAME_ACCESS,
+        )
+    } == FALSE
+        || duplicated.is_null()
+        || duplicated == INVALID_HANDLE_VALUE
+    {
+        return Err(JournalError::PrivateFile);
+    }
+    let file = unsafe { File::from_raw_handle(duplicated.cast()) };
+    read_bounded_private_file(file, limit, false)
+}
+
+pub(crate) fn consume_private_handle(raw_handle: u64, limit: u64) -> Result<Vec<u8>, JournalError> {
+    let Ok(value) = usize::try_from(raw_handle) else {
+        return Err(JournalError::PrivateFile);
+    };
+    let handle = value as HANDLE;
+    if value == 0 || handle == INVALID_HANDLE_VALUE {
+        return Err(JournalError::PrivateFile);
+    }
+    let file = unsafe { File::from_raw_handle(value as RawHandle) };
+    read_bounded_private_file(file, limit, true)
+}
+
+pub(crate) fn measure_trusted_file(
+    path: &Path,
+    limit: u64,
+    follow_final_link: bool,
+) -> Result<String, JournalError> {
+    let wide = wide_null(path.as_os_str()).map_err(JournalError::Io)?;
+    let flags = FILE_ATTRIBUTE_NORMAL
+        | if follow_final_link {
+            0
+        } else {
+            FILE_FLAG_OPEN_REPARSE_POINT
+        };
+    let handle = unsafe {
+        CreateFileW(
+            wide.as_ptr(),
+            FILE_GENERIC_READ | READ_CONTROL | FILE_READ_ATTRIBUTES,
+            FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+            ptr::null(),
+            OPEN_EXISTING,
+            flags,
+            ptr::null_mut(),
+        )
+    };
+    if handle.is_null() || handle == INVALID_HANDLE_VALUE {
+        return Err(JournalError::Io(io::Error::last_os_error()));
+    }
+    let mut file = unsafe { File::from_raw_handle(handle.cast()) };
+    let raw = file.as_raw_handle();
+    if unsafe { GetFileType(raw as HANDLE) } != FILE_TYPE_DISK {
+        return Err(JournalError::PrivateFile);
+    }
+    let mut before: BY_HANDLE_FILE_INFORMATION = unsafe { std::mem::zeroed() };
+    if unsafe { GetFileInformationByHandle(raw as HANDLE, &mut before) } == FALSE {
+        return Err(JournalError::Io(io::Error::last_os_error()));
+    }
+    if (before.dwFileAttributes & (FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_DIRECTORY)) != 0
+        || !is_handle_trusted_runtime_file(raw)
+    {
+        return Err(JournalError::PrivateFile);
+    }
+    let before_size = (u64::from(before.nFileSizeHigh) << 32) | u64::from(before.nFileSizeLow);
+    if before_size > limit {
+        return Err(JournalError::FileSize);
+    }
+    let mut hasher = Sha256::new();
+    let mut buf = [0u8; 65_536];
+    let mut consumed = 0u64;
+    loop {
+        let count = file.read(&mut buf)?;
+        if count == 0 {
+            break;
+        }
+        consumed = consumed.saturating_add(u64::try_from(count).unwrap_or(u64::MAX));
+        if consumed > limit {
+            return Err(JournalError::FileSize);
+        }
+        hasher.update(&buf[..count]);
+    }
+    let mut after: BY_HANDLE_FILE_INFORMATION = unsafe { std::mem::zeroed() };
+    if unsafe { GetFileInformationByHandle(raw as HANDLE, &mut after) } == FALSE {
+        return Err(JournalError::Io(io::Error::last_os_error()));
+    }
+    let after_size = (u64::from(after.nFileSizeHigh) << 32) | u64::from(after.nFileSizeLow);
+    if consumed != before_size
+        || (
+            before.dwVolumeSerialNumber,
+            before.nFileIndexHigh,
+            before.nFileIndexLow,
+            before_size,
+            before.ftLastWriteTime.dwLowDateTime,
+            before.ftLastWriteTime.dwHighDateTime,
+        ) != (
+            after.dwVolumeSerialNumber,
+            after.nFileIndexHigh,
+            after.nFileIndexLow,
+            after_size,
+            after.ftLastWriteTime.dwLowDateTime,
+            after.ftLastWriteTime.dwHighDateTime,
+        )
+    {
+        return Err(JournalError::PrivateFile);
+    }
+    Ok(hasher
+        .finalize()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect())
 }

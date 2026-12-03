@@ -243,7 +243,10 @@ def main() -> None:
     # A binary under qualification has no immutable public release receipt yet.
     # Exercise artifact/signature custody with the separately locked published
     # kernel; never invent that receipt or reuse its identity for new binaries.
-    if importlib.util.find_spec("_skulk_capability_kernel") is not None:
+    if (
+        importlib.util.find_spec("_skulk_capability_kernel") is not None
+        and sys.platform != "win32"
+    ):
         print(
             run(
                 [

@@ -61,6 +61,7 @@ DATA = {
     "native_cohorts/0.7.0rc5.json",
     "native_cohorts/0.7.0rc7.json",
     "native_cohorts/0.7.0.json",
+    "native_cohorts/0.7.1.json",
 }
 ADDITIONS = {
     "src/skulk_capability_tools/_native_build_worker.py",
@@ -82,6 +83,7 @@ ADDITIONS = {
     "src/skulk_capability_tools/native_cohorts/0.7.0rc5.json",
     "src/skulk_capability_tools/native_cohorts/0.7.0rc7.json",
     "src/skulk_capability_tools/native_cohorts/0.7.0.json",
+    "src/skulk_capability_tools/native_cohorts/0.7.1.json",
 }
 
 TESTS = {

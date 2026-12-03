@@ -71,7 +71,12 @@ def main(arguments: list[str]) -> None:
     parser.add_argument(
         "--platform",
         required=True,
-        choices=("macos-arm64", "linux-glibc-x86_64", "linux-glibc-aarch64"),
+        choices=(
+            "macos-arm64",
+            "linux-glibc-x86_64",
+            "linux-glibc-aarch64",
+            "windows-x86_64",
+        ),
     )
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument(
@@ -95,6 +100,8 @@ def main(arguments: list[str]) -> None:
         if recipe.platform != options.platform:
             parser.error("native recipe platform differs from --platform")
     else:
+        if options.platform == "windows-x86_64":
+            parser.error("windows-x86_64 requires --native and --recipe")
         path = Path(__file__).with_name("runtime_recipes") / f"{options.platform}.json"
         recipe = RuntimeRecipe.model_validate_json(read_public(path, 131072))
     print(json.dumps(acquire(recipe, options.output), sort_keys=True))

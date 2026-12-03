@@ -140,3 +140,50 @@ def test_direct_wheel_sources_use_locked_bytes_without_a_source_build(
         )
         assert len(report.wheels) == 1 and report.wheels[0].origin == "locked"
         assert (output / file.filename).read_bytes() == b"synthetic wheel"
+
+
+def test_runtime_cli_accepts_windows_x86_64_for_native_recipe_only(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from skulk_capability_tools import runtime
+    from skulk_capability_tools.native_runtime_recipe import NativeRuntimeRecipe
+
+    with pytest.raises(SystemExit):
+        runtime.main(
+            ["--platform", "windows-x86_64", "--output", str(tmp_path / "out")]
+        )
+    capsys.readouterr()
+
+    recipe_path = (
+        Path(__file__).resolve().parents[3]
+        / "runtime-recipes/native-owner-0.18.2/windows-x86_64.json"
+    )
+    parsed = NativeRuntimeRecipe.model_validate_json(recipe_path.read_bytes())
+    assert parsed.platform == "windows-x86_64"
+
+    def stub_acquire(
+        recipe: runtime.RuntimeRecipe | NativeRuntimeRecipe, output: Path
+    ) -> dict[str, str | int]:
+        del output
+        return {
+            "platform": recipe.platform,
+            "wheels": len(recipe.wheels),
+            "owner_version": recipe.owner_version,
+        }
+
+    monkeypatch.setattr(runtime, "acquire", stub_acquire)
+    runtime.main(
+        [
+            "--native",
+            "--recipe",
+            str(recipe_path),
+            "--platform",
+            "windows-x86_64",
+            "--output",
+            str(tmp_path / "win-out"),
+        ]
+    )
+    out = capsys.readouterr().out.strip()
+    assert (
+        out == '{"owner_version": "0.18.2", "platform": "windows-x86_64", "wheels": 30}'
+    )

@@ -766,7 +766,7 @@ native-runtime = [
 
 [[package]]
 name = "skulk-capability-tools"
-version = "0.2.2"
+version = "0.2.3"
 source = { editable = "packages/tools" }
 dependencies = [
     { name = "anyio" },

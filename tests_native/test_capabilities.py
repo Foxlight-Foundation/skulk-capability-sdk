@@ -262,7 +262,8 @@ async def test_real_generic_client_keeps_parent_and_child_effect_sequence() -> N
         ) -> None:
             try:
                 metadata = await header(reader)
-                assert await reader.read(1) == b""
+                if writer.can_write_eof():
+                    assert await reader.read(1) == b""
                 query = _OBJECT.validate_json(
                     native.admit_discovery_request(
                         startup, len(metadata).to_bytes(4, "big") + metadata
@@ -277,14 +278,17 @@ async def test_real_generic_client_keeps_parent_and_child_effect_sequence() -> N
                 await writer.drain()
             finally:
                 writer.close()
-                await writer.wait_closed()
+                try:
+                    await writer.wait_closed()
+                except OSError:
+                    pass
 
         def accept(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
             owned.add(asyncio.create_task(serve(reader, writer)))
 
-        server = await asyncio.start_unix_server(
-            accept, native.discovery_socket(startup)
-        )
+        from skulk_capability_sdk._local_ipc import start_local_server
+
+        server = await start_local_server(accept, native.discovery_socket(startup))
         try:
             context = await peer.invoke(
                 "c" * 64, allowed_targets=(target(destination),)

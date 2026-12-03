@@ -233,7 +233,9 @@ async def running(
     streams: asyncio.Queue[tuple[asyncio.StreamReader, asyncio.StreamWriter]] = (
         asyncio.Queue()
     )
-    with tempfile.TemporaryDirectory(prefix="native-app-", dir="/tmp") as directory:
+    with tempfile.TemporaryDirectory(
+        prefix="native-app-", dir=None if os.name == "nt" else "/tmp"
+    ) as directory:
         control_path, stream_path = (
             str(Path(directory) / "control"),
             str(Path(directory) / "stream"),
@@ -305,12 +307,17 @@ async def running(
             writers.append(writer)
             streams.put_nowait((reader, writer))
 
-        server = await asyncio.start_unix_server(accept, control_path)
-        stream_server = await asyncio.start_unix_server(accept_stream, stream_path)
-        with tempfile.TemporaryFile() as startup:
-            startup.write(record.canonical())
-            startup.seek(0)
-            task = asyncio.create_task(app.serve(os.dup(startup.fileno())))
+        from skulk_capability_sdk._local_ipc import start_local_server
+        from skulk_capability_sdk.storage import open_private_create, secure_directory
+
+        server = await start_local_server(accept, control_path)
+        stream_server = await start_local_server(accept_stream, stream_path)
+        private_dir = Path(directory) / "startup_dir"
+        secure_directory(private_dir)
+        startup_fd = open_private_create(private_dir / "startup.json", exclusive=True)
+        os.write(startup_fd, record.canonical())
+        os.lseek(startup_fd, 0, os.SEEK_SET)
+        task = asyncio.create_task(app.serve(startup_fd))
         try:
             reader, writer = await asyncio.wait_for(
                 connected.get(), 3 if startup_seconds is None else startup_seconds

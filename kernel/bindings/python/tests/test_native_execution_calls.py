@@ -3,6 +3,7 @@
 import asyncio
 import hashlib
 import json
+import os
 import tempfile
 from pathlib import Path
 from typing import cast
@@ -84,7 +85,11 @@ async def test_native_call_channel_preserves_body_and_startup_binding() -> None:
         c for c in fixture(True).cases if c.identity == "invoke-unary-budget-None"
     )
     writers: list[asyncio.StreamWriter] = []
-    with tempfile.TemporaryDirectory(prefix="calls-py-", dir="/tmp") as directory:
+    from skulk_capability_sdk._local_ipc import start_local_server
+
+    with tempfile.TemporaryDirectory(
+        prefix="calls-py-", dir=None if os.name == "nt" else "/tmp"
+    ) as directory:
         record = startup(str(Path(directory) / "sock"))
 
         async def peer(
@@ -108,7 +113,7 @@ async def test_native_call_channel_preserves_body_and_startup_binding() -> None:
                 writer.close()
                 await writer.wait_closed()
 
-        server = await asyncio.start_unix_server(peer, str(Path(directory) / "sock"))
+        server = await start_local_server(peer, str(Path(directory) / "sock"))
         channel = await native.open_call_v2_control(record, 3)
         try:
             metadata, payload = await channel.receive()
@@ -153,9 +158,13 @@ async def test_interrupted_call_read_poisoning_prevents_later_reuse() -> None:
         await body(reader)
         connected.set_result((reader, writer))
 
-    with tempfile.TemporaryDirectory(prefix="calls-cancel-", dir="/tmp") as directory:
+    from skulk_capability_sdk._local_ipc import start_local_server
+
+    with tempfile.TemporaryDirectory(
+        prefix="calls-cancel-", dir=None if os.name == "nt" else "/tmp"
+    ) as directory:
         path = str(Path(directory) / "sock")
-        server = await asyncio.start_unix_server(peer, path)
+        server = await start_local_server(peer, path)
         channel = await native.open_call_v2_control(startup(path), 3)
         _, writer = await connected
         try:

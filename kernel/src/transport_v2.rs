@@ -1,13 +1,12 @@
 //! Explicit protocol-six framing; call lifetime is separate from partial I/O.
 use crate::{
-    calls_v2, handshake_v2, managed_v2,
+    calls_v2, handshake_v2,
+    local_stream::LocalStream,
+    managed_v2,
     streams::{Packet, StreamError},
     transport::{self, TransportProfile},
 };
-use tokio::{
-    io::{AsyncRead, AsyncWrite},
-    net::UnixStream,
-};
+use tokio::io::{AsyncRead, AsyncWrite};
 
 /// Independently selected framing for the inference-capable managed cohort.
 pub const PROFILE: &str = "skulk.transport/2";
@@ -110,13 +109,18 @@ impl Channel {
     }
     /// Match the host's expected startup; token one-use remains host-owned.
     pub async fn accept(
-        stream: UnixStream,
+        stream: impl Into<LocalStream>,
         startup: &managed_v2::Record,
         seconds: f64,
     ) -> Result<Self> {
-        transport::Channel::accept_for(TransportProfile::Execution, stream, &startup.inner, seconds)
-            .await
-            .map(|inner| Self { inner })
+        transport::Channel::accept_for(
+            TransportProfile::Execution,
+            stream.into(),
+            &startup.inner,
+            seconds,
+        )
+        .await
+        .map(|inner| Self { inner })
     }
     /// Receive only health/shutdown when that separate control codec is selected.
     pub async fn receive(&self) -> Result<Control> {

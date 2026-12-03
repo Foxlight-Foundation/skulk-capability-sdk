@@ -1,28 +1,39 @@
 //! Caller transport uses actual protected sockets and compiled lifecycle rules.
-#![cfg(unix)]
 use serde_json::{Value, json};
 use skulk_capability_kernel::{
     caller_streams::CallerSession,
+    local_stream::{LocalListener, LocalStream},
     managed_v2,
     streams::{Packet, StreamError},
     transport_v2,
 };
 use std::time::Duration;
-use tokio::{
-    io::AsyncReadExt,
-    net::{UnixListener, UnixStream},
-};
+use tokio::io::AsyncReadExt;
+
+fn socket_tempdir() -> tempfile::TempDir {
+    #[cfg(unix)]
+    {
+        tempfile::Builder::new()
+            .prefix("caller-")
+            .tempdir_in("/tmp")
+            .unwrap()
+    }
+    #[cfg(windows)]
+    {
+        tempfile::Builder::new()
+            .prefix("caller-")
+            .tempdir()
+            .unwrap()
+    }
+}
 
 async fn connected(
     mode: &str,
     seconds: Option<f64>,
-) -> (tempfile::TempDir, CallerSession, UnixStream) {
-    let root = tempfile::Builder::new()
-        .prefix("caller-")
-        .tempdir_in("/tmp")
-        .unwrap();
+) -> (tempfile::TempDir, CallerSession, LocalStream) {
+    let root = socket_tempdir();
     let socket = root.path().join("sock");
-    let listener = UnixListener::bind(&socket).unwrap();
+    let listener = LocalListener::bind(&socket).unwrap();
     let fixture: Value =
         serde_json::from_str(include_str!("../contracts/managed-v2-cases.json")).unwrap();
     let id = format!("inference-stream-{mode}");
@@ -40,7 +51,7 @@ async fn connected(
         CallerSession::open(&startup, "child", mode, seconds),
         listener.accept()
     );
-    let mut peer = peer.unwrap().0;
+    let mut peer = peer.unwrap();
     transport_v2::read_hello(&mut peer, &startup, Some("child"))
         .await
         .unwrap();
@@ -54,7 +65,7 @@ fn packet(direction: &str, sequence: u64, kind: &str) -> Packet {
     )
     .unwrap()
 }
-async fn end(peer: &mut UnixStream, sequence: u64) {
+async fn end(peer: &mut LocalStream, sequence: u64) {
     transport_v2::write_packet(peer, &packet("provider_to_caller", sequence, "completed"))
         .await
         .unwrap();

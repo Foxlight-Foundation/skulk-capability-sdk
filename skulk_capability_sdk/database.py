@@ -8,7 +8,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from .contracts import Denied
-from .storage import HostLock, read_private, secure_directory
+from .storage import HostLock, open_private_create, read_private, secure_directory
 
 
 class Database:
@@ -24,9 +24,7 @@ class Database:
         self.observed_time = observed_time
         secure_directory(path.parent)
         try:
-            fd = os.open(
-                path, os.O_RDWR | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600
-            )
+            fd = open_private_create(path, exclusive=True)
             os.close(fd)
         except FileExistsError:
             read_private(path, limit=128 * 1024 * 1024)

@@ -34,11 +34,18 @@ async def main() -> None:
     class Backend:
         async def submit(self, operation_id: str, payload: dict[str, JsonValue]) -> str:
             assert directory is not None
-            descriptor = os.open(
-                directory / "backend-effects",
-                os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW,
-                0o600,
-            )
+            if sys.platform == "win32":
+                from skulk_capability_sdk import _windows_platform
+
+                descriptor = _windows_platform.open_private_file(
+                    directory / "backend-effects", create=True, append=True
+                )
+            else:
+                descriptor = os.open(
+                    directory / "backend-effects",
+                    os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW,
+                    0o600,
+                )
             with os.fdopen(descriptor, "wb") as target:
                 target.write(operation_id.encode() + b"\n")
                 target.flush()

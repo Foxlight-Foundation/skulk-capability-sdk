@@ -1,16 +1,30 @@
 //! Real protocol-six socket lifecycle with optional generation lifetime.
-#![cfg(unix)]
 use serde_json::{Value, json};
 use skulk_capability_kernel::{
+    local_stream::{LocalListener, LocalStream},
     managed_v2,
     streams::{Mode, Packet, Session, StreamError},
     transport_v2,
 };
 use std::time::Duration;
-use tokio::{
-    io::{AsyncReadExt, AsyncWriteExt},
-    net::{UnixListener, UnixStream},
-};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+fn socket_tempdir() -> tempfile::TempDir {
+    #[cfg(unix)]
+    {
+        tempfile::Builder::new()
+            .prefix("skulk-wire6-")
+            .tempdir_in("/tmp")
+            .unwrap()
+    }
+    #[cfg(windows)]
+    {
+        tempfile::Builder::new()
+            .prefix("skulk-wire6-")
+            .tempdir()
+            .unwrap()
+    }
+}
 
 fn startup(socket: &str, mode: Mode) -> managed_v2::Record {
     let fixture: Value =
@@ -34,25 +48,22 @@ fn startup(socket: &str, mode: Mode) -> managed_v2::Record {
 fn packet(direction: &str, sequence: u64, kind: &str, extra: &str) -> Packet {
     transport_v2::packet(&format!(r#"{{"call_id":"call-a","direction":"{direction}","sequence":{sequence},"kind":"{kind}"{extra}}}"#),vec![]).unwrap()
 }
-async fn connected(mode: Mode, seconds: Option<f64>) -> (tempfile::TempDir, Session, UnixStream) {
-    let root = tempfile::Builder::new()
-        .prefix("skulk-wire6-")
-        .tempdir_in("/tmp")
-        .unwrap();
+async fn connected(mode: Mode, seconds: Option<f64>) -> (tempfile::TempDir, Session, LocalStream) {
+    let root = socket_tempdir();
     let socket = root.path().join("sock");
-    let listener = UnixListener::bind(&socket).unwrap();
+    let listener = LocalListener::bind(&socket).unwrap();
     let startup = startup(socket.to_str().unwrap(), mode);
     let (session, peer) = tokio::join!(
         Session::open_inference(&startup, "call-a", mode, seconds),
         listener.accept()
     );
-    let mut peer = peer.unwrap().0;
+    let mut peer = peer.unwrap();
     transport_v2::read_hello(&mut peer, &startup, Some("call-a"))
         .await
         .unwrap();
     (root, session.unwrap(), peer)
 }
-async fn half_close(peer: &mut UnixStream, session: &Session) {
+async fn half_close(peer: &mut LocalStream, session: &Session) {
     transport_v2::write_packet(peer, &packet("caller_to_provider", 0, "started", ""))
         .await
         .unwrap();
@@ -105,9 +116,10 @@ async fn every_stream_mode_survives_old_windows_and_holds_terminal_until_cleanup
                 .await
                 .unwrap();
             let mut byte = [0u8; 1];
-            assert_eq!(
-                peer.try_read(&mut byte).unwrap_err().kind(),
-                std::io::ErrorKind::WouldBlock
+            assert!(
+                tokio::time::timeout(Duration::from_millis(20), peer.read(&mut byte))
+                    .await
+                    .is_err()
             );
             session.finish().await.unwrap();
             assert!(

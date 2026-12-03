@@ -97,6 +97,41 @@ def measured_file(
     # path (so Python retains that venv) while measuring its actual regular
     # target, exactly as the existing TypeScript credential reader does. Node
     # and application assets use the stricter no-link default.
+    if sys.platform == "win32":
+        from . import _windows_platform
+
+        if follow_selected_link:
+            descriptor = os.open(path, os.O_RDONLY | os.O_BINARY)
+        else:
+            info = path.lstat()
+            if info.st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+                raise Denied("Selected runtime file has unsafe custody or size")
+            descriptor = os.open(path, os.O_RDONLY | os.O_BINARY)
+        with os.fdopen(descriptor, "rb") as stream:
+            before = os.fstat(stream.fileno())
+            if (
+                not _windows_platform.is_descriptor_trusted_runtime_file(
+                    stream.fileno()
+                )
+                or not 0 <= before.st_size <= maximum
+            ):
+                raise Denied("Selected runtime file has unsafe custody or size")
+            digest = hashlib.sha256()
+            consumed = 0
+            while block := stream.read(min(65536, maximum + 1 - consumed)):
+                consumed += len(block)
+                if consumed > maximum:
+                    raise Denied("Selected runtime file exceeds its bound")
+                digest.update(block)
+            after = os.fstat(stream.fileno())
+            if (before.st_dev, before.st_ino, before.st_size, before.st_mtime_ns) != (
+                after.st_dev,
+                after.st_ino,
+                after.st_size,
+                after.st_mtime_ns,
+            ):
+                raise Denied("Selected runtime file changed during measurement")
+            return digest.hexdigest()
     descriptor = os.open(
         path,
         os.O_RDONLY | os.O_NONBLOCK | (0 if follow_selected_link else os.O_NOFOLLOW),
@@ -154,6 +189,8 @@ def select_node(runtime: Path) -> SelectedNode:
     """
     if not runtime.is_absolute():
         raise Denied("Node selection requires an absolute runtime directory")
+    if sys.platform == "win32":
+        raise Denied("Node runtime has no supported platform")
     source = node_source(node_platform())
     site = runtime / "lib/python3.13/site-packages"
     root = site / "_skulk_node_runtime"

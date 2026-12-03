@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {once} from 'node:events';
-import {mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync} from 'node:fs';
+import {readFileSync, readdirSync, rmSync, statSync, writeFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import {join} from 'node:path';
 import {createInterface} from 'node:readline';
 import {test} from 'node:test';
+import {tempRoot} from './_local_endpoint.mjs';
 const native = createRequire(import.meta.url)('../dist/kernel.node');
 
 async function pythonOwner(directory) {
@@ -37,7 +38,7 @@ async function pythonProbe(directory) {
 }
 
 test('Node shares the real Python facade fence before metadata or journal I/O', {timeout:10000}, async () => {
-  const root = mkdtempSync('/tmp/skulk-node-custody-'), directory=join(root,'custody');
+  const root = tempRoot('skulk-node-custody-'), directory=join(root,'custody');
   const marker=join(root,'native-jobs.json'); writeFileSync(marker,'original caller bindings');
   const {child,closed} = await pythonOwner(directory);
   let ticks=0; const pulse=setInterval(()=>ticks++,5);
@@ -46,13 +47,13 @@ test('Node shares the real Python facade fence before metadata or journal I/O', 
     assert.ok(ticks>4, 'native filesystem contention blocked Node control');
     assert.equal(readFileSync(marker,'utf8'),'original caller bindings');
     assert.deepEqual(readdirSync(directory),['supervisor.lock']);
-    const inode=statSync(join(directory,'supervisor.lock')).ino;
+    const inode=statSync(join(directory,'supervisor.lock'),{bigint:true}).ino;
     child.stdin.end(); await closed;
     const held=await native.openProcessFence(directory);
     try { assert.equal(await pythonProbe(directory),'busy'); }
     finally {held.close();held.close();}
     assert.equal(await pythonProbe(directory),'free');
-    assert.equal(statSync(join(directory,'supervisor.lock')).ino,inode);
+    assert.equal(statSync(join(directory,'supervisor.lock'),{bigint:true}).ino,inode);
   } finally { clearInterval(pulse); child.kill('SIGKILL'); await closed; rmSync(root,{recursive:true,force:true}); }
 });
 
@@ -61,7 +62,7 @@ test('a malformed native directory string refuses before filesystem access', asy
 });
 
 test('late Node acquisition is kept through cancellation and actual cleanup', {timeout:10000}, async () => {
-  const root=mkdtempSync('/tmp/skulk-node-custody-'), directory=join(root,'custody');
+  const root=tempRoot('skulk-node-custody-'), directory=join(root,'custody');
   const {child,closed}=await pythonOwner(directory);
   let cancelled=false,cleanup=false;
   const pending=native.openProcessFence(directory).then(held=>{

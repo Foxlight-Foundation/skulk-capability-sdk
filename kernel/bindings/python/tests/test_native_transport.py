@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import sys
 import tempfile
 from pathlib import Path
 from typing import cast
@@ -122,9 +123,13 @@ async def test_portable_stream_uses_startup_binding_and_holds_terminal_for_clean
             writer.close()
             await writer.wait_closed()
 
-    with tempfile.TemporaryDirectory(prefix="wire5-", dir="/tmp") as directory:
+    from skulk_capability_sdk._local_ipc import start_local_server
+
+    with tempfile.TemporaryDirectory(
+        prefix="wire5-", dir=None if sys.platform == "win32" else "/tmp"
+    ) as directory:
         socket = str(Path(directory) / "sock")
-        server = await asyncio.start_unix_server(peer, socket)
+        server = await start_local_server(peer, socket)
         session = await native.open_portable_stream(startup(socket), "call", mode, 2.0)
         try:
             if mode != "server_streaming":
@@ -163,9 +168,13 @@ async def test_native_control_owns_deadline_and_poisoned_partial_read() -> None:
         await read_body(reader)
         connected.set_result((reader, writer))
 
-    with tempfile.TemporaryDirectory(prefix="control5-", dir="/tmp") as directory:
+    from skulk_capability_sdk._local_ipc import start_local_server
+
+    with tempfile.TemporaryDirectory(
+        prefix="control5-", dir=None if sys.platform == "win32" else "/tmp"
+    ) as directory:
         socket = str(Path(directory) / "sock")
-        server = await asyncio.start_unix_server(peer, socket)
+        server = await start_local_server(peer, socket)
         channel = await native.open_portable_control(startup(socket), 2.0)
         reader, writer = await connected
         try:
@@ -235,9 +244,13 @@ async def test_sixteen_megabyte_request_body_crosses_bounded_binary_packets() ->
             writer.close()
             await writer.wait_closed()
 
-    with tempfile.TemporaryDirectory(prefix="bulk-wire5-", dir="/tmp") as directory:
+    from skulk_capability_sdk._local_ipc import start_local_server
+
+    with tempfile.TemporaryDirectory(
+        prefix="bulk-wire5-", dir=None if sys.platform == "win32" else "/tmp"
+    ) as directory:
         socket = str(Path(directory) / "sock")
-        server = await asyncio.start_unix_server(peer, socket)
+        server = await start_local_server(peer, socket)
         session = await native.open_portable_stream(
             startup(socket), "call", "client_streaming", 5.0
         )

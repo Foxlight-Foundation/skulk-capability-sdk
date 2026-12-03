@@ -49,9 +49,15 @@ def test_bridge_reads_rotated_values_and_optional_retirement(tmp_path: Path) -> 
     configuration = tmp_path / "selection.json"
     for content in (None, b"first-synthetic-secret", b"replacement-secret", None):
         if content is None:
+            import contextlib
             import sqlite3
 
-            with sqlite3.connect(Path(selected.root) / "credentials.db") as connection:
+            with (
+                contextlib.closing(
+                    sqlite3.connect(Path(selected.root) / "credentials.db")
+                ) as connection,
+                connection,
+            ):
                 connection.execute("DELETE FROM aliases")
         else:
             replace(selected, content)

@@ -25,7 +25,8 @@ async def test_invalid_startup_permissions_close_consumed_descriptor() -> None:
     """A caller cannot use a public file to supply private startup material."""
     app = CapabilityApp()
     with tempfile.TemporaryFile() as source:
-        os.fchmod(source.fileno(), 0o644)
+        if os.name != "nt":
+            os.fchmod(source.fileno(), 0o644)
         descriptor = os.dup(source.fileno())
         with pytest.raises(ValueError, match="private regular"):
             await app.serve(descriptor)
@@ -35,16 +36,23 @@ async def test_invalid_startup_permissions_close_consumed_descriptor() -> None:
 
 async def test_wrong_registration_refuses_before_connect() -> None:
     """Only exact signed handlers may enter the app setup/control lifecycle."""
+    from pathlib import Path
+
+    from skulk_capability_sdk.storage import open_private_create, secure_directory
+
     app = CapabilityApp()
     value = startup_value(
         "/tmp/synthetic-no-listener", "/tmp/synthetic-no-stream", "unary"
     )
     record = native.ManagedV2Contract.from_json("Startup", document(value).decode())
-    with tempfile.TemporaryFile() as source:
-        source.write(record.canonical())
-        source.seek(0)
+    with tempfile.TemporaryDirectory() as root:
+        private_dir = Path(root) / "private"
+        secure_directory(private_dir)
+        fd = open_private_create(private_dir / "startup.json", exclusive=True)
+        os.write(fd, record.canonical())
+        os.lseek(fd, 0, os.SEEK_SET)
         with pytest.raises(ValueError, match="registered handlers differ"):
-            await app.serve(os.dup(source.fileno()))
+            await app.serve(fd)
 
 
 @pytest.mark.parametrize(
@@ -107,12 +115,21 @@ async def test_ambiguous_unversioned_handler_refuses_before_setup_or_connect() -
     value["manifest_digest"] = native.ManagedV2Contract.from_json(
         "Manifest", document(manifest).decode()
     ).digest
+    from pathlib import Path
+
+    from skulk_capability_sdk.storage import open_private_create, secure_directory
+
     record = native.ManagedV2Contract.from_json("Startup", document(value).decode())
-    with tempfile.TemporaryFile() as source:
-        source.write(record.canonical())
-        source.seek(0)
+    with tempfile.TemporaryDirectory() as root:
+        private_dir = Path(root) / "private"
+        secure_directory(private_dir)
+        path = private_dir / "startup.json"
+        fd = open_private_create(path, exclusive=True)
+        with os.fdopen(fd, "wb") as output:
+            output.write(record.canonical())
+        descriptor = os.open(path, os.O_RDONLY)
         with pytest.raises(ValueError, match="ambiguous or undeclared"):
-            await app.serve(os.dup(source.fileno()))
+            await app.serve(descriptor)
     assert not entered
 
 
@@ -184,9 +201,18 @@ async def test_cross_mode_alias_collision_refuses_before_connect() -> None:
     value = startup_value(
         "/tmp/no-control-listener", "/tmp/no-stream-listener", "unary"
     )
+    from pathlib import Path
+
+    from skulk_capability_sdk.storage import open_private_create, secure_directory
+
     record = native.ManagedV2Contract.from_json("Startup", document(value).decode())
-    with tempfile.TemporaryFile() as source:
-        source.write(record.canonical())
-        source.seek(0)
+    with tempfile.TemporaryDirectory() as root:
+        private_dir = Path(root) / "private"
+        secure_directory(private_dir)
+        path = private_dir / "startup.json"
+        fd = open_private_create(path, exclusive=True)
+        with os.fdopen(fd, "wb") as output:
+            output.write(record.canonical())
+        descriptor = os.open(path, os.O_RDONLY)
         with pytest.raises(ValueError, match="registered handlers differ"):
-            await app.serve(os.dup(source.fileno()))
+            await app.serve(descriptor)

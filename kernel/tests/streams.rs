@@ -1,4 +1,3 @@
-#![cfg(unix)]
 //! Native stream receipts use independently captured Python packets and real
 //! local sockets. Timing checks assert ownership/bounds, not machine speed.
 use std::fs;
@@ -7,11 +6,28 @@ use std::time::Duration;
 use serde_json::Value;
 use skulk_capability_kernel::{
     codec,
+    local_stream::{LocalListener, LocalStream},
     streams::{self, Mode, Packet, Session, StreamError},
 };
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::{UnixListener, UnixStream};
 use tokio::time::timeout;
+
+fn socket_tempdir() -> tempfile::TempDir {
+    #[cfg(unix)]
+    {
+        tempfile::Builder::new()
+            .prefix("skulk-stream-")
+            .tempdir_in("/tmp")
+            .unwrap()
+    }
+    #[cfg(windows)]
+    {
+        tempfile::Builder::new()
+            .prefix("skulk-stream-")
+            .tempdir()
+            .unwrap()
+    }
+}
 
 fn unhex(value: &str) -> Vec<u8> {
     value
@@ -30,26 +46,23 @@ fn hello() -> String {
         "a".repeat(64)
     )
 }
-async fn read_hello(socket: &mut UnixStream) {
+async fn read_hello(socket: &mut LocalStream) {
     let length = socket.read_u32().await.unwrap() as usize;
     let mut bytes = vec![0; length];
     socket.read_exact(&mut bytes).await.unwrap();
     let value: Value = serde_json::from_slice(&bytes).unwrap();
     assert_eq!(value["kind"], "stream_hello");
 }
-async fn connected(mode: Mode, seconds: f64) -> (tempfile::TempDir, Session, UnixStream) {
-    let root = tempfile::Builder::new()
-        .prefix("skulk-stream-")
-        .tempdir_in("/tmp")
-        .unwrap();
+async fn connected(mode: Mode, seconds: f64) -> (tempfile::TempDir, Session, LocalStream) {
+    let root = socket_tempdir();
     let path = root.path().join("sock");
-    let listener = UnixListener::bind(&path).unwrap();
+    let listener = LocalListener::bind(&path).unwrap();
     let hello = hello();
     let (session, peer) = tokio::join!(
         Session::open(path.to_str().unwrap(), &hello, "call", mode, seconds),
         listener.accept()
     );
-    let mut peer = peer.unwrap().0;
+    let mut peer = peer.unwrap();
     read_hello(&mut peer).await;
     (root, session.unwrap(), peer)
 }

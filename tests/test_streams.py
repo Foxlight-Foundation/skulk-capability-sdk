@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import sys
 import tempfile
 from collections.abc import AsyncGenerator, AsyncIterator, Iterable
 from contextlib import suppress
@@ -127,9 +128,13 @@ async def test_child_helper_arbitrates_input_failure_before_completion(
 
     # macOS Unix addresses are short; a nested pytest temporary path exceeds
     # that bound, so this owner socket gets its own private temporary directory.
-    with tempfile.TemporaryDirectory(prefix="sdk-stream-", dir="/tmp") as directory:
+    from skulk_capability_sdk._local_ipc import start_local_server
+
+    with tempfile.TemporaryDirectory(
+        prefix="sdk-stream-", dir=None if sys.platform == "win32" else "/tmp"
+    ) as directory:
         socket = str(Path(directory) / "socket")
-        server = await asyncio.start_unix_server(owner, socket)
+        server = await start_local_server(owner, socket)
         try:
             startup = Startup(
                 socket=socket,
@@ -148,8 +153,13 @@ async def test_child_helper_arbitrates_input_failure_before_completion(
             await server.wait_closed()
 
 
+@pytest.mark.skipif(
+    sys.platform == "win32", reason="Windows named pipes have no half-close"
+)
 async def test_early_refusal_keeps_output_clean_during_late_upload() -> None:
     """Unconsumed caller bytes cannot reset the terminal and cleanup acknowledgment."""
+    if sys.platform == "win32":
+        return
     descriptor = Descriptor(
         id="refuse",
         version="1.0.0",

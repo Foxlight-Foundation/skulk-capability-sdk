@@ -14,6 +14,7 @@ import importlib.metadata
 import json
 import os
 import stat
+import sys
 import time
 from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable
 from contextlib import (
@@ -1223,11 +1224,19 @@ class CapabilityApp:
         self._serving = True
         with os.fdopen(configuration_descriptor, "rb") as source:
             metadata = os.fstat(source.fileno())
-            if (
-                not stat.S_ISREG(metadata.st_mode)
-                or metadata.st_uid != os.geteuid()
-                or metadata.st_mode & 0o077
-            ):
+            if sys.platform == "win32":
+                from . import _windows_platform
+
+                private_regular = _windows_platform.is_descriptor_owner_only(
+                    source.fileno()
+                )
+            else:
+                private_regular = (
+                    stat.S_ISREG(metadata.st_mode)
+                    and metadata.st_uid == os.geteuid()
+                    and metadata.st_mode & 0o077 == 0
+                )
+            if not private_regular:
                 raise ValueError(
                     "application startup must be a private regular descriptor"
                 )

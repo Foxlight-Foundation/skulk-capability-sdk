@@ -441,8 +441,10 @@ def read_bundle(
 
 def assemble(paths: list[Path], destination: Path, source: str) -> Path:
     """Validate the whole cohort before writing immutable publication staging assets."""
-    if len(paths) != 3 or not re.fullmatch(r"[a-f0-9]{40}", source):
-        raise ValueError("Exactly three approved native platform bundles required")
+    if len(paths) != len(PLATFORMS) or not re.fullmatch(r"[a-f0-9]{40}", source):
+        raise ValueError(
+            f"Exactly {len(PLATFORMS)} approved native platform bundles required"
+        )
     checked = [(path, *read_bundle(path, source)) for path in paths]
     if {b.platform for _, b, _, _ in checked} != set(PLATFORMS) or len(
         {b.source_tree for _, b, _, _ in checked}
@@ -528,7 +530,7 @@ def assemble(paths: list[Path], destination: Path, source: str) -> Path:
 
 
 def main() -> None:
-    """Create build bundles or assemble a reviewed three-platform release cohort."""
+    """Create build bundles or assemble a reviewed four-platform release cohort."""
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
     bundle = sub.add_parser("bundle")
@@ -536,7 +538,7 @@ def main() -> None:
     release = sub.add_parser("assemble")
     release.add_argument("--source", required=True)
     release.add_argument("--destination", type=Path, required=True)
-    release.add_argument("bundles", type=Path, nargs=3)
+    release.add_argument("bundles", type=Path, nargs=len(PLATFORMS))
     args = parser.parse_args()
     if args.command == "bundle":
         print(create_bundle(args.output))

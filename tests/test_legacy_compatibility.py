@@ -119,13 +119,19 @@ def test_legacy_control_bytes_and_operation_hashes_remain_exact(version: str) ->
 def test_real_legacy_journal_preserves_uncertainty_identity_and_replay_fences(
     tmp_path: Path,
 ) -> None:
-    path = tmp_path / "operations.sqlite"
+    import os
+
+    from skulk_capability_sdk.storage import open_private_create, secure_directory
+
+    state_dir = tmp_path / "state"
+    secure_directory(state_dir)
+    path = state_dir / "operations.sqlite"
+    os.close(open_private_create(path, exclusive=True))
     connection = sqlite3.connect(path)
     try:
         connection.executescript((FIXTURES / "sdk-0.4.0-journal.sql").read_text())
     finally:
         connection.close()
-    path.chmod(0o600)
     journal = operations.OperationJournal(
         path,
         contracts.OperationBounds(retain=4, max_queued=8, reservations=64),

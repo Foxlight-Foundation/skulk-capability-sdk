@@ -19,6 +19,8 @@ MODULES = {
     "_credential_bridge.py",
     "_credential_reader.py",
     "_invocation_discovery.py",
+    "_local_ipc.py",
+    "_windows_platform.py",
     "application.py",
     "capabilities.py",
     "discovery.py",

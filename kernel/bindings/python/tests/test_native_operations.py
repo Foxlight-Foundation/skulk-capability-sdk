@@ -1,7 +1,6 @@
 """Installed native scheduling preserves backend ownership through Python adapters."""
 
 import asyncio
-import fcntl
 import gc
 import json
 from pathlib import Path
@@ -11,6 +10,7 @@ import _skulk_capability_kernel as native  # pyright: ignore[reportMissingModule
 import pytest
 
 from skulk_capability_sdk.operations import OperationStatus
+from skulk_capability_sdk.storage import HostLock
 
 
 async def request(runner: native.NativeOperationRunner, kind: str) -> dict[str, object]:
@@ -48,11 +48,11 @@ async def wait_state(
 async def test_python_adapter_bridge_drives_owned_jobs_and_schema_results(
     tmp_path: Path,
 ) -> None:
-    tmp_path.chmod(0o700)
-    journal = native.NativeJournal(str(tmp_path / "operations.sqlite"), "{}", 100)
+    state_dir = tmp_path / "state"
+    journal = native.NativeJournal(str(state_dir / "operations.sqlite"), "{}", 100)
     runner = native.operation_runner(
         journal,
-        str(tmp_path / "logs"),
+        str(state_dir / "logs"),
         "scope",
         0.005,
         0.2,
@@ -85,10 +85,10 @@ async def test_python_adapter_bridge_drives_owned_jobs_and_schema_results(
 async def test_python_cancel_is_confirmed_by_observation_and_health_remains_live(
     tmp_path: Path,
 ) -> None:
-    tmp_path.chmod(0o700)
-    journal = native.NativeJournal(str(tmp_path / "operations.sqlite"), "{}", 100)
+    state_dir = tmp_path / "state"
+    journal = native.NativeJournal(str(state_dir / "operations.sqlite"), "{}", 100)
     runner = native.operation_runner(
-        journal, str(tmp_path / "logs"), "scope", 0.005, 0.2, "{}"
+        journal, str(state_dir / "logs"), "scope", 0.005, 0.2, "{}"
     )
     try:
         await runner.reserve("op", "{}")
@@ -121,10 +121,10 @@ async def test_python_cancel_is_confirmed_by_observation_and_health_remains_live
 async def test_stop_and_timeout_refuse_late_reply_without_resubmitting(
     tmp_path: Path,
 ) -> None:
-    tmp_path.chmod(0o700)
-    journal = native.NativeJournal(str(tmp_path / "operations.sqlite"), "{}", 100)
+    state_dir = tmp_path / "state"
+    journal = native.NativeJournal(str(state_dir / "operations.sqlite"), "{}", 100)
     runner = native.operation_runner(
-        journal, str(tmp_path / "logs"), "scope", 0.005, 0.02, "{}"
+        journal, str(state_dir / "logs"), "scope", 0.005, 0.02, "{}"
     )
     try:
         await runner.reserve("op", "{}")
@@ -148,13 +148,13 @@ async def test_stop_and_timeout_refuse_late_reply_without_resubmitting(
 async def test_scope_ownership_refuses_duplicate_workers_and_live_journal_close(
     tmp_path: Path,
 ) -> None:
-    tmp_path.chmod(0o700)
-    journal = native.NativeJournal(str(tmp_path / "operations.sqlite"), "{}", 100)
+    state_dir = tmp_path / "state"
+    journal = native.NativeJournal(str(state_dir / "operations.sqlite"), "{}", 100)
     first = native.operation_runner(
-        journal, str(tmp_path / "logs"), "scope", 0.005, 0.2, "{}"
+        journal, str(state_dir / "logs"), "scope", 0.005, 0.2, "{}"
     )
     second = native.operation_runner(
-        journal, str(tmp_path / "logs"), "scope", 0.005, 0.2, "{}"
+        journal, str(state_dir / "logs"), "scope", 0.005, 0.2, "{}"
     )
     try:
         await first.reserve("op", "{}")
@@ -176,22 +176,23 @@ async def test_scope_ownership_refuses_duplicate_workers_and_live_journal_close(
 async def test_facade_drop_during_pending_start_cannot_create_orphan_worker(
     tmp_path: Path,
 ) -> None:
-    tmp_path.chmod(0o700)
-    path = tmp_path / "operations.sqlite"
+    state_dir = tmp_path / "state"
+    path = state_dir / "operations.sqlite"
     journal = native.NativeJournal(str(path), "{}", 100)
     runner = native.operation_runner(
-        journal, str(tmp_path / "logs"), "scope", 0.005, 2.0, "{}"
+        journal, str(state_dir / "logs"), "scope", 0.005, 2.0, "{}"
     )
     await runner.reserve("queued", "{}")
-    with (tmp_path / "supervisor.lock").open("r+b") as held:
-        fcntl.flock(held, fcntl.LOCK_EX)
+    held = HostLock(state_dir)
+    try:
         pending = runner.start()
         await asyncio.sleep(0.08)
         del runner
         gc.collect()
-        fcntl.flock(held, fcntl.LOCK_UN)
-        with pytest.raises(ValueError, match="stopped"):
-            await asyncio.wait_for(pending, 3)
+    finally:
+        held.close()
+    with pytest.raises(ValueError, match="stopped"):
+        await asyncio.wait_for(pending, 3)
     # No worker may claim the row or retain the journal lease after the facade
     # is gone. The independently opened handle proves lease release as well.
     record = json.loads(

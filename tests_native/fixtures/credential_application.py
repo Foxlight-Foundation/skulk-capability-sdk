@@ -4,19 +4,22 @@ import asyncio
 import sys
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from pydantic import JsonValue
-
-from skulk_capability_sdk.application import (
-    ApplicationStartup,
-    CapabilityApp,
-    Invocation,
-)
-from skulk_capability_sdk.credentials import CredentialReader, CredentialUnavailable
 
 
 async def main() -> None:
     """Read current aliases in a separate process without any owner imports."""
+    if len(sys.argv) > 2:
+        sys.path.insert(0, str(Path(sys.argv[2]).resolve()))
+    from skulk_capability_sdk.application import (
+        ApplicationStartup,
+        CapabilityApp,
+        Invocation,
+    )
+    from skulk_capability_sdk.credentials import CredentialReader, CredentialUnavailable
+
     reader: CredentialReader | None = None
 
     @asynccontextmanager

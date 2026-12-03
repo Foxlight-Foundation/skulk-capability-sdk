@@ -1,10 +1,11 @@
 """Real installed-extension qualification, independent of the public facade."""
 
-import fcntl
 import hashlib
 import json
 import math
+import os
 import sqlite3
+import sys
 from pathlib import Path
 
 # The installed module is native-only; its checked .pyi supplies all types.
@@ -73,11 +74,20 @@ def test_builtin_subclass_values_keep_legacy_encoding() -> None:
 
 
 def test_legacy_journal_recovery_fences_rollback_and_lock(tmp_path: Path) -> None:
-    tmp_path.chmod(0o700)
-    path = tmp_path / "operations.sqlite"
-    with sqlite3.connect(path) as db:
+    import contextlib
+
+    from skulk_capability_sdk.storage import (
+        HostLock,
+        open_private_create,
+        secure_directory,
+    )
+
+    state_dir = tmp_path / "state"
+    secure_directory(state_dir)
+    path = state_dir / "operations.sqlite"
+    os.close(open_private_create(path, exclusive=True))
+    with contextlib.closing(sqlite3.connect(path)) as db, db:
         db.executescript((FIXTURES / "sdk-0.4.0-journal.sql").read_text())
-    path.chmod(0o600)
     journal = native.NativeJournal(
         str(path), '{"max_queued":8,"retain":4,"reservations":64}', 2000
     )
@@ -122,11 +132,11 @@ def test_legacy_journal_recovery_fences_rollback_and_lock(tmp_path: Path) -> Non
     assert page.active == 0 and page.outstanding == 2
     assert all(row.input is None and row.result is None for row in page.operations)
     journal.acquire_ownership()
-    with (tmp_path / "supervisor.lock").open("r+") as lock:
-        with pytest.raises(BlockingIOError):
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        journal.close()
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    with pytest.raises(BlockingIOError):
+        HostLock(state_dir)
+    journal.close()
+    acquired = HostLock(state_dir)
+    acquired.close()
     with pytest.raises(ValueError, match="invalid"):
         journal.transact('{"method":"page"}')
     # The original Python implementation can still open all native observations.
@@ -146,12 +156,16 @@ def test_legacy_journal_recovery_fences_rollback_and_lock(tmp_path: Path) -> Non
 
 
 def test_refuses_shared_paths_and_invalid_bounds(tmp_path: Path) -> None:
-    tmp_path.chmod(0o755)
+    unprotected = tmp_path / "shared"
+    unprotected.mkdir()
+    if sys.platform != "win32":
+        unprotected.chmod(0o755)
     with pytest.raises(ValueError, match="private_storage"):
-        native.NativeJournal(str(tmp_path / "operations.sqlite"), "{}", 1)
-    tmp_path.chmod(0o700)
+        native.NativeJournal(str(unprotected / "operations.sqlite"), "{}", 1)
     with pytest.raises(ValueError, match="invalid"):
-        native.NativeJournal(str(tmp_path / "operations.sqlite"), '{"unknown":1}', 1)
+        native.NativeJournal(
+            str(tmp_path / "state" / "operations.sqlite"), '{"unknown":1}', 1
+        )
 
 
 def test_native_structured_contract_values_keep_constructor_and_wire_distinct() -> None:

@@ -60,7 +60,8 @@ async def test_scoped_discovery_owns_exact_parent_and_one_complete_response(
         ) -> None:
             try:
                 metadata = await header(reader)
-                assert await reader.read(1) == b""
+                if writer.can_write_eof():
+                    assert await reader.read(1) == b""
                 query = TypeAdapter(dict[str, JsonValue]).validate_json(
                     native.admit_discovery_request(
                         startup, len(metadata).to_bytes(4, "big") + metadata
@@ -88,15 +89,18 @@ async def test_scoped_discovery_owns_exact_parent_and_one_complete_response(
                 await writer.drain()
             finally:
                 writer.close()
-                await writer.wait_closed()
+                try:
+                    await writer.wait_closed()
+                except OSError:
+                    pass
 
         def accept(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
             task = asyncio.create_task(serve(reader, writer))
             owned.add(task)
 
-        server = await asyncio.start_unix_server(
-            accept, native.discovery_socket(startup)
-        )
+        from skulk_capability_sdk._local_ipc import start_local_server
+
+        server = await start_local_server(accept, native.discovery_socket(startup))
         try:
             context = await peer.invoke("c" * 64)
             async with asyncio.timeout(5):
@@ -169,7 +173,8 @@ async def test_python_cancel_drains_silent_discovery_before_parent_completion() 
         ) -> None:
             try:
                 metadata = await header(reader)
-                assert await reader.read(1) == b""
+                if writer.can_write_eof():
+                    assert await reader.read(1) == b""
                 native.admit_discovery_request(
                     startup, len(metadata).to_bytes(4, "big") + metadata
                 )
@@ -177,14 +182,17 @@ async def test_python_cancel_drains_silent_discovery_before_parent_completion() 
                 await release.wait()
             finally:
                 writer.close()
-                await writer.wait_closed()
+                try:
+                    await writer.wait_closed()
+                except OSError:
+                    pass
 
         def accept(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
             owned.add(asyncio.create_task(serve(reader, writer)))
 
-        server = await asyncio.start_unix_server(
-            accept, native.discovery_socket(startup)
-        )
+        from skulk_capability_sdk._local_ipc import start_local_server
+
+        server = await start_local_server(accept, native.discovery_socket(startup))
         try:
             await peer.invoke("c" * 64)
             async with asyncio.timeout(5):

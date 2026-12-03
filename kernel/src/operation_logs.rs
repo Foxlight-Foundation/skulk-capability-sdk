@@ -1,6 +1,9 @@
 //! Legacy bounded, offset-addressed operation evidence; logging is never authority.
-use std::fs::{self, OpenOptions};
+use std::fs;
+#[cfg(unix)]
+use std::fs::OpenOptions;
 use std::io::{Read, Seek, SeekFrom, Write};
+#[cfg(unix)]
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 
@@ -46,26 +49,36 @@ impl Logs {
         if journal::private_directory(&self.directory).is_err() {
             return;
         }
-        // Inspect this actual descriptor, not a checked path reopened later.
-        // NONBLOCK prevents a substituted FIFO from blocking an evidence write.
-        let Ok(mut file) = OpenOptions::new()
-            .append(true)
-            .create(true)
-            .mode(0o600)
-            .custom_flags(
-                (rustix::fs::OFlags::NOFOLLOW | rustix::fs::OFlags::NONBLOCK).bits() as i32,
-            )
-            .open(&path)
+        #[cfg(unix)]
+        let mut file = {
+            // Inspect this actual descriptor, not a checked path reopened later.
+            // NONBLOCK prevents a substituted FIFO from blocking an evidence write.
+            let Ok(file) = OpenOptions::new()
+                .append(true)
+                .create(true)
+                .mode(0o600)
+                .custom_flags(
+                    (rustix::fs::OFlags::NOFOLLOW | rustix::fs::OFlags::NONBLOCK).bits() as i32,
+                )
+                .open(&path)
+            else {
+                return;
+            };
+            let Ok(meta) = file.metadata() else { return };
+            if !meta.is_file()
+                || meta.uid() != rustix::process::getuid().as_raw()
+                || meta.mode() & 0o077 != 0
+            {
+                return;
+            }
+            file
+        };
+        #[cfg(windows)]
+        let Ok(mut file) = crate::windows_os::open_private_file(&path, None, true, true, true)
         else {
             return;
         };
         let Ok(meta) = file.metadata() else { return };
-        if !meta.is_file()
-            || meta.uid() != rustix::process::getuid().as_raw()
-            || meta.mode() & 0o077 != 0
-        {
-            return;
-        }
         let encoded = format!("{}\n", line.trim_end_matches('\n'));
         if meta.len().saturating_add(encoded.len() as u64) <= self.limit {
             let _ = file.write_all(encoded.as_bytes());
@@ -95,24 +108,33 @@ impl Logs {
         if !path.exists() || journal::private_directory(&self.directory).is_err() {
             return Ok(page);
         }
-        let Ok(mut file) = OpenOptions::new()
-            .read(true)
-            .custom_flags(
-                (rustix::fs::OFlags::NOFOLLOW | rustix::fs::OFlags::NONBLOCK).bits() as i32,
-            )
-            .open(path)
+        #[cfg(unix)]
+        let mut file = {
+            let Ok(file) = OpenOptions::new()
+                .read(true)
+                .custom_flags(
+                    (rustix::fs::OFlags::NOFOLLOW | rustix::fs::OFlags::NONBLOCK).bits() as i32,
+                )
+                .open(path)
+            else {
+                return Ok(page);
+            };
+            let Ok(meta) = file.metadata() else {
+                return Ok(page);
+            };
+            if !meta.is_file()
+                || meta.uid() != rustix::process::getuid().as_raw()
+                || meta.mode() & 0o077 != 0
+            {
+                return Ok(page);
+            }
+            file
+        };
+        #[cfg(windows)]
+        let Ok(mut file) = crate::windows_os::open_private_file(&path, None, false, false, false)
         else {
             return Ok(page);
         };
-        let Ok(meta) = file.metadata() else {
-            return Ok(page);
-        };
-        if !meta.is_file()
-            || meta.uid() != rustix::process::getuid().as_raw()
-            || meta.mode() & 0o077 != 0
-        {
-            return Ok(page);
-        }
         if file.seek(SeekFrom::Start(offset)).is_err() {
             return Ok(page);
         }

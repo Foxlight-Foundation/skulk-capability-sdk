@@ -10,13 +10,12 @@ use std::time::Duration;
 
 use thiserror::Error;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
-use tokio::net::UnixStream;
-use tokio::net::unix::OwnedWriteHalf;
 use tokio::sync::{Mutex as AsyncMutex, mpsc, watch};
 use tokio::task::JoinHandle;
 use tokio::time::{Instant, timeout_at};
 
 use crate::codec::{self, Value};
+use crate::local_stream::{LocalStream, LocalWriteHalf};
 use crate::{handshake, handshake_v2, managed, managed_v2, transport, transport_v2};
 
 /// Existing protocol-4 JSON header ceiling.
@@ -732,7 +731,7 @@ pub struct Session {
     wire: Wire,
     state: Arc<Mutex<Lifecycle>>,
     input: AsyncMutex<(mpsc::Receiver<Packet>, bool)>,
-    writer: Arc<AsyncMutex<OwnedWriteHalf>>,
+    writer: Arc<AsyncMutex<LocalWriteHalf>>,
     failures: watch::Sender<Option<StreamError>>,
     tasks: Mutex<Vec<JoinHandle<()>>>,
     deadline: Option<Instant>,
@@ -876,7 +875,7 @@ impl Session {
         let handshake_deadline = deadline.map_or(handshake_deadline, |deadline| {
             deadline.min(handshake_deadline)
         });
-        let stream = timeout_at(handshake_deadline, UnixStream::connect(socket))
+        let stream = timeout_at(handshake_deadline, LocalStream::connect(socket))
             .await
             .map_err(|_| StreamError::Timeout)?
             .map_err(|_| StreamError::Transport)?;

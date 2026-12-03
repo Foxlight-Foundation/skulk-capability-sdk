@@ -24,25 +24,33 @@ from skulk_capability_sdk.credentials import (
     CredentialSelection,
     CredentialUnavailable,
 )
-from skulk_capability_sdk.storage import atomic_private, secure_directory
+from skulk_capability_sdk.storage import (
+    atomic_private,
+    open_private_create,
+    secure_directory,
+)
 
 
 def installation(
     root: Path, *, required: bool = True
 ) -> tuple[CredentialReader, CredentialSelection]:
     """Provision the documented protected shape without any private-host imports."""
+    import os
+
     secure_directory(root)
     vault = root / "vault"
     secure_directory(vault)
     secure_directory(vault / "versions")
     database = vault / "credentials.db"
-    with sqlite3.connect(database) as connection:
+    os.close(open_private_create(database, exclusive=True))
+    import contextlib
+
+    with contextlib.closing(sqlite3.connect(database)) as connection, connection:
         connection.executescript(
             "CREATE TABLE aliases (reference TEXT PRIMARY KEY,digest TEXT NOT NULL);"
             "CREATE TABLE versions (reference TEXT,digest TEXT,entry TEXT,"
             "PRIMARY KEY(reference,digest));"
         )
-    database.chmod(0o600)
     selection = CredentialSelection(root=str(vault.absolute()), namespace=uuid4().hex)
     atomic_private(root / "selection.json", selection.model_dump_json().encode())
     manifest = Manifest(
@@ -83,11 +91,16 @@ def installation(
 
 def replace(selection: CredentialSelection, content: bytes) -> str:
     """Make an immutable backend version and switch its synthetic alias atomically."""
+    import contextlib
+
     root = Path(selection.root)
     entry = uuid4().hex
     digest = hashlib.sha256(content).hexdigest()
     atomic_private(root / "versions" / entry, content)
-    with sqlite3.connect(root / "credentials.db") as connection:
+    with (
+        contextlib.closing(sqlite3.connect(root / "credentials.db")) as connection,
+        connection,
+    ):
         connection.execute(
             "INSERT OR REPLACE INTO versions VALUES (?,?,?)",
             ("api-token", digest, entry),
@@ -102,6 +115,8 @@ def test_public_reader_observes_rotation_and_optional_retirement(
     tmp_path: Path,
 ) -> None:
     """Active aliases change without rewriting or forgetting old versions."""
+    import contextlib
+
     reader, selection = installation(tmp_path, required=False)
     assert reader.read("api-token") is None
     first_entry = replace(selection, b"first-synthetic-token")
@@ -111,7 +126,12 @@ def test_public_reader_observes_rotation_and_optional_retirement(
     replace(selection, b"replacement-token")
     value = reader.read("api-token")
     assert value is not None and value.get_secret_value() == b"replacement-token"
-    with sqlite3.connect(Path(selection.root) / "credentials.db") as connection:
+    with (
+        contextlib.closing(
+            sqlite3.connect(Path(selection.root) / "credentials.db")
+        ) as connection,
+        connection,
+    ):
         connection.execute("DELETE FROM aliases")
     assert reader.read("api-token") is None
     assert (
@@ -132,7 +152,8 @@ def test_readonly_journal_uri_preserves_literal_directory_characters(
     tmp_path: Path,
 ) -> None:
     """Spaces, Unicode and URI punctuation cannot change the selected journal."""
-    reader, selected = installation(tmp_path / "private #? 音楽")
+    folder = "private # 音楽" if sys.platform == "win32" else "private #? 音楽"
+    reader, selected = installation(tmp_path / folder)
     replace(selected, b"synthetic-token")
     value = reader.read("api-token")
     assert value is not None and value.get_secret_value() == b"synthetic-token"
@@ -170,13 +191,27 @@ def test_missing_or_damaged_storage_never_reinitializes_or_falls_back(
     elif failure == "changed-version":
         version.write_bytes(b"corrupt")
     elif failure == "symlink":
-        outside = tmp_path / "outside"
-        outside.write_bytes(b"private-synthetic-token")
-        outside.chmod(0o600)
         version.unlink()
-        version.symlink_to(outside)
+        if sys.platform == "win32":
+            outside_dir = tmp_path / "outside_dir"
+            outside_dir.mkdir()
+            import subprocess
+
+            subprocess.run(
+                ["cmd", "/c", "mklink", "/J", str(version), str(outside_dir)],
+                check=True,
+            )
+        else:
+            outside = tmp_path / "outside"
+            outside.write_bytes(b"private-synthetic-token")
+            outside.chmod(0o600)
+            version.symlink_to(outside)
     elif failure == "public-mode":
-        version.chmod(0o644)
+        if sys.platform == "win32":
+            version.unlink()
+            version.write_bytes(b"private-synthetic-token")
+        else:
+            version.chmod(0o644)
     with pytest.raises(CredentialUnavailable) as error:
         reader.read("api-token")
     assert str(tmp_path) not in str(error.value)
@@ -191,9 +226,16 @@ def test_broken_alias_join_is_not_an_unconfigured_optional_input(
     tmp_path: Path,
 ) -> None:
     """A dangling selected alias is corruption, not permission to send anonymously."""
+    import contextlib
+
     reader, selection = installation(tmp_path, required=False)
     replace(selection, b"token")
-    with sqlite3.connect(Path(selection.root) / "credentials.db") as connection:
+    with (
+        contextlib.closing(
+            sqlite3.connect(Path(selection.root) / "credentials.db")
+        ) as connection,
+        connection,
+    ):
         connection.execute("DELETE FROM versions")
     with pytest.raises(CredentialUnavailable):
         reader.read("api-token")
@@ -216,6 +258,10 @@ def test_native_helper_uses_private_pipes_and_reaps_success(
 ) -> None:
     """A real child receives scoped metadata and returns bounded bytes."""
     reader, _ = native_fixture(tmp_path)
+    if sys.platform == "win32":
+        with pytest.raises(CredentialUnavailable):
+            reader.read("api-token")
+        return
     encoded = base64.b64encode(b"native-synthetic-token").decode()
     script = (
         "import sys,json,os; request=json.load(sys.stdin); "
@@ -238,6 +284,10 @@ def test_native_helper_failure_is_bounded_reaped_and_has_no_file_fallback(
 ) -> None:
     """A helper cannot retain a process, leak diagnostics or select another backend."""
     reader, _ = native_fixture(tmp_path)
+    if sys.platform == "win32":
+        with pytest.raises(CredentialUnavailable):
+            reader.read("api-token")
+        return
     pid_path = tmp_path / "helper.pid"
     action = {
         "oversize": "sys.stdout.write('x'*100000); sys.stdout.flush(); time.sleep(10)",

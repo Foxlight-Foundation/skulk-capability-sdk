@@ -1,15 +1,13 @@
-#![cfg(unix)]
 //! Real legacy SQLite state and a bounded in-process adapter bridge. No provider
 //! request, SSH connection, paid resource or runtime helper process is used.
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::time::Duration;
 
 use skulk_capability_kernel::{
     codec,
-    journal::{Bounds, Journal},
+    journal::{Bounds, Journal, ensure_private_file},
     operation_logs::Logs,
     operations::{
         Command, Config, JournalGroup, MAX_OPERATION_INPUT_BYTES, MAX_OPERATION_SCOPE_BYTES,
@@ -24,9 +22,9 @@ fn fixture(
     schema: &str,
 ) -> (tempfile::TempDir, Arc<Runner>, Arc<AtomicI64>) {
     let root = tempfile::tempdir().unwrap();
-    fs::set_permissions(root.path(), fs::Permissions::from_mode(0o700)).unwrap();
+    let dir = root.path().join("state");
     let journal = Journal::open(
-        root.path().join("operations.sqlite"),
+        dir.join("operations.sqlite"),
         Bounds {
             max_runtime_seconds: runtime,
             ..Bounds::default()
@@ -38,7 +36,7 @@ fn fixture(
     let tick = clock.clone();
     let runner = Runner::new(
         JournalGroup::new(journal),
-        Logs::new(&root.path().join("logs"), 262144).unwrap(),
+        Logs::new(&dir.join("logs"), 262144).unwrap(),
         Config {
             scope: "scope".into(),
             poll_seconds: 0.005,
@@ -403,19 +401,19 @@ async fn scoped_default_id_and_queued_cancel_keep_the_legacy_identity() {
 #[tokio::test]
 async fn legacy_fixture_recovers_without_any_submission_for_accepted_or_uncertain_rows() {
     let root = tempfile::tempdir().unwrap();
-    fs::set_permissions(root.path(), fs::Permissions::from_mode(0o700)).unwrap();
-    let path = root.path().join("operations.sqlite");
+    let dir = root.path().join("state");
+    let path = dir.join("operations.sqlite");
+    drop(ensure_private_file(&path).unwrap());
     let conn = rusqlite::Connection::open(&path).unwrap();
     conn.execute_batch(include_str!(
         "../../tests/fixtures/author-baseline/sdk-0.4.0-journal.sql"
     ))
     .unwrap();
     drop(conn);
-    fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).unwrap();
     let journal = Journal::open(&path, Bounds::default(), 2000).unwrap();
     let runner = Runner::new(
         JournalGroup::new(journal),
-        Logs::new(&root.path().join("logs"), 262144).unwrap(),
+        Logs::new(&dir.join("logs"), 262144).unwrap(),
         Config {
             scope: "legacy-scope".into(),
             poll_seconds: 0.005,
@@ -460,10 +458,8 @@ async fn legacy_fixture_recovers_without_any_submission_for_accepted_or_uncertai
 
 #[test]
 fn logging_is_scoped_bounded_and_never_follows_a_planted_link() {
-    use std::os::unix::fs::symlink;
     let root = tempfile::tempdir().unwrap();
-    fs::set_permissions(root.path(), fs::Permissions::from_mode(0o700)).unwrap();
-    let directory = root.path().join("logs");
+    let directory = root.path().join("state").join("logs");
     let logs = Logs::new(&directory, 32).unwrap();
     logs.append("scope", "op", "safe line");
     assert_eq!(logs.read("scope", "op", 0).unwrap().text, "safe line\n");
@@ -477,12 +473,31 @@ fn logging_is_scoped_bounded_and_never_follows_a_planted_link() {
         .unwrap()
         .path();
     fs::remove_file(&path).unwrap();
-    let target = root.path().join("untouched");
-    fs::write(&target, "original").unwrap();
-    symlink(&target, &path).unwrap();
-    logs.append("scope", "op", "must not land");
-    assert_eq!(logs.read("scope", "op", 0).unwrap().text, "");
-    assert_eq!(fs::read_to_string(target).unwrap(), "original");
+    #[cfg(unix)]
+    {
+        let target = root.path().join("untouched");
+        fs::write(&target, "original").unwrap();
+        std::os::unix::fs::symlink(&target, &path).unwrap();
+        logs.append("scope", "op", "must not land");
+        assert_eq!(logs.read("scope", "op", 0).unwrap().text, "");
+        assert_eq!(fs::read_to_string(target).unwrap(), "original");
+    }
+    #[cfg(windows)]
+    {
+        let target = root.path().join("untouched_dir");
+        fs::create_dir(&target).unwrap();
+        let status = std::process::Command::new("cmd")
+            .args(["/c", "mklink", "/J"])
+            .arg(&path)
+            .arg(&target)
+            .output()
+            .unwrap()
+            .status;
+        assert!(status.success());
+        logs.append("scope", "op", "must not land");
+        assert_eq!(logs.read("scope", "op", 0).unwrap().text, "");
+        assert!(fs::read_dir(&target).unwrap().next().is_none());
+    }
 }
 
 #[tokio::test]
@@ -590,19 +605,14 @@ async fn overlong_reference_stays_uncertain_and_a_late_cancel_failure_cannot_hid
 #[tokio::test]
 async fn scopes_sharing_a_journal_cannot_submit_or_cancel_each_others_rows() {
     let root = tempfile::tempdir().unwrap();
-    fs::set_permissions(root.path(), fs::Permissions::from_mode(0o700)).unwrap();
+    let dir = root.path().join("state");
     let journal = JournalGroup::new(
-        Journal::open(
-            root.path().join("operations.sqlite"),
-            Bounds::default(),
-            100,
-        )
-        .unwrap(),
+        Journal::open(dir.join("operations.sqlite"), Bounds::default(), 100).unwrap(),
     );
     let build = |scope: &str| {
         Runner::new(
             journal.clone(),
-            Logs::new(&root.path().join("logs"), 262144).unwrap(),
+            Logs::new(&dir.join("logs"), 262144).unwrap(),
             Config {
                 scope: scope.into(),
                 poll_seconds: 0.005,
@@ -703,14 +713,9 @@ async fn stop_wakes_an_idle_dispatcher_and_can_restart_without_an_extra_worker()
 #[test]
 fn schema_construction_never_fetches_network_or_files() {
     let root = tempfile::tempdir().unwrap();
-    fs::set_permissions(root.path(), fs::Permissions::from_mode(0o700)).unwrap();
+    let dir = root.path().join("state");
     let journal = JournalGroup::new(
-        Journal::open(
-            root.path().join("operations.sqlite"),
-            Bounds::default(),
-            100,
-        )
-        .unwrap(),
+        Journal::open(dir.join("operations.sqlite"), Bounds::default(), 100).unwrap(),
     );
     for schema in [
         r#"{"$ref":"https://example.invalid/secret-schema"}"#,
@@ -719,7 +724,7 @@ fn schema_construction_never_fetches_network_or_files() {
         assert!(
             Runner::new(
                 journal.clone(),
-                Logs::new(&root.path().join("logs"), 262144).unwrap(),
+                Logs::new(&dir.join("logs"), 262144).unwrap(),
                 Config {
                     scope: "scope".into(),
                     poll_seconds: 0.005,
@@ -769,13 +774,13 @@ async fn adapter_reports_nonfinite_result_as_unservable_without_replaying_backen
 #[tokio::test]
 async fn duplicate_scope_worker_is_fenced_before_any_callback_can_be_delivered() {
     let root = tempfile::tempdir().unwrap();
-    fs::set_permissions(root.path(), fs::Permissions::from_mode(0o700)).unwrap();
-    let path = root.path().join("operations.sqlite");
+    let dir = root.path().join("state");
+    let path = dir.join("operations.sqlite");
     let group = JournalGroup::new(Journal::open(&path, Bounds::default(), 100).unwrap());
     let build = || {
         Runner::new(
             group.clone(),
-            Logs::new(&root.path().join("logs"), 262144).unwrap(),
+            Logs::new(&dir.join("logs"), 262144).unwrap(),
             Config {
                 scope: "same".into(),
                 poll_seconds: 0.005,
@@ -809,8 +814,7 @@ async fn duplicate_scope_worker_is_fenced_before_any_callback_can_be_delivered()
 #[test]
 fn separate_journal_handles_claim_once_and_cancellation_cannot_overwrite_uncertainty() {
     let root = tempfile::tempdir().unwrap();
-    fs::set_permissions(root.path(), fs::Permissions::from_mode(0o700)).unwrap();
-    let path = root.path().join("operations.sqlite");
+    let path = root.path().join("state").join("operations.sqlite");
     let mut first = Journal::open(&path, Bounds::default(), 100).unwrap();
     let second = Journal::open(&path, Bounds::default(), 100).unwrap();
     let digest = codec::input_digest("scope", "{}").unwrap();
@@ -844,8 +848,7 @@ fn separate_journal_handles_claim_once_and_cancellation_cannot_overwrite_uncerta
 #[test]
 fn recovery_refuses_a_live_process_owner_before_rewriting_running_state() {
     let root = tempfile::tempdir().unwrap();
-    fs::set_permissions(root.path(), fs::Permissions::from_mode(0o700)).unwrap();
-    let path = root.path().join("operations.sqlite");
+    let path = root.path().join("state").join("operations.sqlite");
     let mut journal = Journal::open(&path, Bounds::default(), 100).unwrap();
     let digest = codec::input_digest("scope", "{}").unwrap();
     journal.reserve("op", &digest, "{}", "scope", 100).unwrap();
@@ -903,8 +906,7 @@ fn timing_validation_refuses_overflow_zero_rounded_and_unbounded_durations() {
 #[test]
 fn concurrent_claim_and_cancel_have_one_serializable_outcome() {
     let root = tempfile::tempdir().unwrap();
-    fs::set_permissions(root.path(), fs::Permissions::from_mode(0o700)).unwrap();
-    let path = root.path().join("operations.sqlite");
+    let path = root.path().join("state").join("operations.sqlite");
     let mut first = Journal::open(&path, Bounds::default(), 100).unwrap();
     let second = Journal::open(&path, Bounds::default(), 100).unwrap();
     let digest = codec::input_digest("scope", "{}").unwrap();
@@ -935,15 +937,15 @@ fn concurrent_claim_and_cancel_have_one_serializable_outcome() {
 #[tokio::test]
 async fn transient_dequeue_storage_error_retries_existing_intent_without_another_wake() {
     let root = tempfile::tempdir().unwrap();
-    fs::set_permissions(root.path(), fs::Permissions::from_mode(0o700)).unwrap();
-    let path = root.path().join("operations.sqlite");
+    let dir = root.path().join("state");
+    let path = dir.join("operations.sqlite");
     let mut journal = Journal::open(&path, Bounds::default(), 100).unwrap();
     let digest = codec::input_digest("scope", "{}").unwrap();
     journal.reserve("op", &digest, "{}", "scope", 100).unwrap();
     let group = JournalGroup::new(journal);
     let runner = Runner::new(
         group,
-        Logs::new(&root.path().join("logs"), 262144).unwrap(),
+        Logs::new(&dir.join("logs"), 262144).unwrap(),
         Config {
             scope: "scope".into(),
             poll_seconds: 0.005,
@@ -992,7 +994,8 @@ async fn unreadable_accepted_record_blocks_fresh_work_until_recovery_succeeds() 
         .reserve(Some("fresh".into()), "{}".into())
         .await
         .unwrap();
-    let connection = rusqlite::Connection::open(root.path().join("operations.sqlite")).unwrap();
+    let connection =
+        rusqlite::Connection::open(root.path().join("state").join("operations.sqlite")).unwrap();
     // SQLite accepts this storage fault, but decoding Status refuses the text
     // as a float. The accepted-ID query still succeeds and the fresh row is
     // readable: treating the failed status read as absent would admit it.
@@ -1052,7 +1055,8 @@ async fn restart_same_handle_recovers_accepted_work_after_locked_shutdown_cleanu
         .reserve(Some("fresh".into()), "{}".into())
         .await
         .unwrap();
-    let connection = rusqlite::Connection::open(root.path().join("operations.sqlite")).unwrap();
+    let connection =
+        rusqlite::Connection::open(root.path().join("state").join("operations.sqlite")).unwrap();
     connection.execute_batch("BEGIN IMMEDIATE;").unwrap();
     // The independent writer outlasts the cleanup status read's busy timeout. Stop
     // remains bounded, but cannot persist the interrupted transition yet.
@@ -1114,7 +1118,8 @@ async fn failed_terminal_persistence_reconciles_owned_work_before_fresh_admissio
         .reserve(Some("fresh".into()), "{}".into())
         .await
         .unwrap();
-    let connection = rusqlite::Connection::open(root.path().join("operations.sqlite")).unwrap();
+    let connection =
+        rusqlite::Connection::open(root.path().join("state").join("operations.sqlite")).unwrap();
     connection.execute_batch("BEGIN IMMEDIATE;").unwrap();
     respond(
         &runner,
@@ -1165,7 +1170,8 @@ async fn terminal_storage_error_does_not_report_an_invalid_backend_result() {
         .reserve(Some("fresh".into()), "{}".into())
         .await
         .unwrap();
-    let connection = rusqlite::Connection::open(root.path().join("operations.sqlite")).unwrap();
+    let connection =
+        rusqlite::Connection::open(root.path().join("state").join("operations.sqlite")).unwrap();
     // A real SQLite failure affects this terminal write, while a fallback
     // failed-state write would succeed. Storage refusal must not be mistaken
     // for invalid backend data, regardless of busy-timeout scheduling.
@@ -1208,19 +1214,14 @@ async fn terminal_storage_error_does_not_report_an_invalid_backend_result() {
 #[tokio::test]
 async fn inactive_facade_reservation_wakes_the_idle_scope_owner() {
     let root = tempfile::tempdir().unwrap();
-    fs::set_permissions(root.path(), fs::Permissions::from_mode(0o700)).unwrap();
+    let dir = root.path().join("state");
     let group = JournalGroup::new(
-        Journal::open(
-            root.path().join("operations.sqlite"),
-            Bounds::default(),
-            100,
-        )
-        .unwrap(),
+        Journal::open(dir.join("operations.sqlite"), Bounds::default(), 100).unwrap(),
     );
     let build = || {
         Runner::new(
             group.clone(),
-            Logs::new(&root.path().join("logs"), 262144).unwrap(),
+            Logs::new(&dir.join("logs"), 262144).unwrap(),
             Config {
                 scope: "scope".into(),
                 poll_seconds: 0.005,
@@ -1307,8 +1308,8 @@ async fn oversized_source_or_canonical_input_refuses_before_reservation_and_brid
 #[tokio::test]
 async fn reservation_through_an_independent_handle_reaches_the_idle_owner() {
     let root = tempfile::tempdir().unwrap();
-    fs::set_permissions(root.path(), fs::Permissions::from_mode(0o700)).unwrap();
-    let path = root.path().join("operations.sqlite");
+    let dir = root.path().join("state");
+    let path = dir.join("operations.sqlite");
     // Both handles open before ownership starts. They intentionally share no
     // in-process wake registry, just the durable database and supervisor fence.
     let first = JournalGroup::new(Journal::open(&path, Bounds::default(), 100).unwrap());
@@ -1316,7 +1317,7 @@ async fn reservation_through_an_independent_handle_reaches_the_idle_owner() {
     let build = |group| {
         Runner::new(
             group,
-            Logs::new(&root.path().join("logs"), 262144).unwrap(),
+            Logs::new(&dir.join("logs"), 262144).unwrap(),
             Config {
                 scope: "scope".into(),
                 poll_seconds: 0.005,
@@ -1360,7 +1361,8 @@ async fn accepted_reference_waits_for_durability_across_stop_and_restarts_withou
         .unwrap();
     runner.start().await.unwrap();
     let submit = next(&runner, "submit").await;
-    let connection = rusqlite::Connection::open(root.path().join("operations.sqlite")).unwrap();
+    let connection =
+        rusqlite::Connection::open(root.path().join("state").join("operations.sqlite")).unwrap();
     connection.execute_batch("BEGIN IMMEDIATE;").unwrap();
     respond(
         &runner,
@@ -1459,7 +1461,8 @@ async fn definitive_refusal_survives_storage_retries_and_stop_without_uncertain_
         .unwrap();
     runner.start().await.unwrap();
     let submit = next(&runner, "submit").await;
-    let connection = rusqlite::Connection::open(root.path().join("operations.sqlite")).unwrap();
+    let connection =
+        rusqlite::Connection::open(root.path().join("state").join("operations.sqlite")).unwrap();
     // Refuse the definitive terminal write while leaving cleanup writes usable.
     // Losing the adapter response would otherwise create false uncertain work.
     connection.execute_batch("CREATE TRIGGER refuse_terminal BEFORE UPDATE OF state ON operations WHEN NEW.state='failed' BEGIN SELECT RAISE(FAIL,'synthetic transient refusal'); END;").unwrap();
@@ -1535,12 +1538,8 @@ async fn terminal_close_during_ownership_wait_cannot_spawn_or_retain_an_orphan()
         .reserve(Some("queued".into()), "{}".into())
         .await
         .unwrap();
-    let held = fs::OpenOptions::new()
-        .read(true)
-        .write(true)
-        .open(root.path().join("supervisor.lock"))
-        .unwrap();
-    held.lock().unwrap();
+    let held =
+        skulk_capability_kernel::journal::Ownership::acquire(&root.path().join("state")).unwrap();
     let clone = runner.clone();
     let mut starting = tokio::spawn(async move { clone.start().await });
     assert!(
@@ -1565,7 +1564,7 @@ async fn terminal_close_during_ownership_wait_cannot_spawn_or_retain_an_orphan()
     // A newly acquired startup lease must also be released on abort, while
     // pre-existing/manual ownership remains governed by its original owner.
     Journal::open(
-        root.path().join("operations.sqlite"),
+        root.path().join("state").join("operations.sqlite"),
         Bounds::default(),
         101,
     )

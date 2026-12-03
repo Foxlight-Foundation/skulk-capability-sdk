@@ -57,13 +57,16 @@ async def query(
     try:
         async with asyncio.timeout_at(deadline):
             check()
-            reader, writer = await asyncio.open_unix_connection(
+            from ._local_ipc import open_local_connection
+
+            reader, writer = await open_local_connection(
                 native.discovery_socket(source), limit=8192
             )
             check()
             writer.write(packet)
             await writer.drain()
-            writer.write_eof()
+            if writer.can_write_eof():
+                writer.write_eof()
             prefix = await reader.readexactly(4)
             size = int.from_bytes(prefix, "big")
             if not 2 <= size <= 4096:
@@ -71,7 +74,11 @@ async def query(
             metadata = await reader.readexactly(size)
             body_size = native.discovery_payload_size(metadata.decode())
             body = await reader.readexactly(body_size)
-            if await reader.read(1):
+            try:
+                trailing = await reader.read(1)
+            except BrokenPipeError:
+                trailing = b""
+            if trailing:
                 raise DiscoveryError("invalid_directory")
             check()
             error, body = native.discovery_response(

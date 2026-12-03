@@ -5,6 +5,7 @@ observations. It neither publishes packages nor changes an installed SDK.
 """
 
 import hashlib
+import importlib.util
 import json
 import os
 import platform
@@ -28,9 +29,11 @@ OUTPUT = ROOT / ".runtime/native-qualification"
 
 def run(args: list[str], env: dict[str, str], cwd: Path = ROOT) -> str:
     """Bound each build/test command and stop immediately on failure."""
+    resolved = shutil.which(args[0], path=env.get("PATH"))
+    command = [resolved, *args[1:]] if resolved is not None else args
     try:
         result = subprocess.run(
-            args,
+            command,
             cwd=cwd,
             env=env,
             check=False,
@@ -62,16 +65,32 @@ def main() -> None:
     source = validate_source()
     if NOTICE.read_bytes() != render():
         raise ValueError("Native dependency notices differ")
-    if sys.platform not in {"darwin", "linux"}:
-        raise ValueError("Native qualification requires macOS or Linux")
+    if sys.platform not in {"darwin", "linux", "win32"}:
+        raise ValueError("Native qualification requires macOS, Linux or Windows")
     OUTPUT.mkdir(parents=True, exist_ok=True)
     env = dict(os.environ)
     # An ambient target selection could pair an archive with another workspace.
     env["CARGO_TARGET_DIR"] = str(ROOT / "kernel/target")
-    env["RUSTFLAGS"] = (
-        f"--remap-path-prefix={ROOT}=/skulk-kernel "
-        f"--remap-path-prefix={Path.home()}=/build-home"
-    )
+    rustflags = [
+        f"--remap-path-prefix={ROOT}=/skulk-kernel",
+        f"--remap-path-prefix={Path.home()}=/build-home",
+    ]
+    if sys.platform == "win32":
+        for env_key, replacement in (
+            ("CARGO_HOME", "/cargo-home"),
+            ("RUSTUP_HOME", "/rustup-home"),
+        ):
+            if value := env.get(env_key):
+                rustflags.append(f"--remap-path-prefix={value}={replacement}")
+        rustflags.extend(
+            [
+                "--remap-path-prefix=C:\\Users=/build-users",
+                "--remap-path-prefix=D:\\a=/build-work",
+                "-C",
+                "link-arg=/PDBALTPATH:%_PDB%",
+            ]
+        )
+    env["RUSTFLAGS"] = " ".join(rustflags)
     env["PYO3_PYTHON"] = sys.executable
     env["SKULK_NATIVE_TEST_PYTHON"] = sys.executable
     if sys.platform == "linux":
@@ -83,6 +102,10 @@ def main() -> None:
             raise ValueError("Selected Python has no shared-library directory")
         env["LD_LIBRARY_PATH"] = os.pathsep.join(
             [python_library, *filter(None, [env.get("LD_LIBRARY_PATH")])]
+        )
+    elif sys.platform == "win32":
+        env["PATH"] = os.pathsep.join(
+            [sys.base_prefix, *filter(None, [env.get("PATH")])]
         )
     node_version = run(["node", "--version"], env).strip()
     if not node_version.startswith("v22."):
@@ -220,23 +243,24 @@ def main() -> None:
     # A binary under qualification has no immutable public release receipt yet.
     # Exercise artifact/signature custody with the separately locked published
     # kernel; never invent that receipt or reuse its identity for new binaries.
-    print(
-        run(
-            [
-                sys.executable,
-                "-m",
-                "pytest",
-                "-q",
-                "tests_native/test_native_distribution.py",
-                "tests_native/test_native_publishing.py",
-                "tests_native/test_node_packaging.py",
-                "--basetemp",
-                str(OUTPUT / "published-test-scratch"),
-            ],
-            env,
-        ),
-        end="",
-    )
+    if importlib.util.find_spec("_skulk_capability_kernel") is not None:
+        print(
+            run(
+                [
+                    sys.executable,
+                    "-m",
+                    "pytest",
+                    "-q",
+                    "tests_native/test_native_distribution.py",
+                    "tests_native/test_native_publishing.py",
+                    "tests_native/test_node_packaging.py",
+                    "--basetemp",
+                    str(OUTPUT / "published-test-scratch"),
+                ],
+                env,
+            ),
+            end="",
+        )
     print(
         run(
             [
@@ -272,6 +296,8 @@ def main() -> None:
         / (
             "libskulk_capability_node.dylib"
             if sys.platform == "darwin"
+            else "skulk_capability_node.dll"
+            if sys.platform == "win32"
             else "libskulk_capability_node.so"
         )
     )

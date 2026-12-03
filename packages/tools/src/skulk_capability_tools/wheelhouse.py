@@ -160,6 +160,8 @@ def platform_policy(family: str, *, native_candidate: bool = False) -> tuple[str
         return manylinux_platforms(
             family.rsplit("-", 1)[1], native_candidate=native_candidate
         )
+    if family == "windows-x86_64":
+        return ("win_amd64",)
     raise Denied(f"there is no wheelhouse policy for the {family} platform")
 
 
@@ -306,6 +308,7 @@ _FAMILY_MARKERS: Final = {
     "macos-x86_64": ("darwin", "Darwin", "x86_64"),
     "linux-glibc-x86_64": ("linux", "Linux", "x86_64"),
     "linux-glibc-aarch64": ("linux", "Linux", "aarch64"),
+    "windows-x86_64": ("win32", "Windows", "AMD64"),
 }
 """Operating system and machine marker values for each release family."""
 
@@ -328,7 +331,7 @@ def platform_environment(family: str) -> dict[str, str]:
     return {
         "implementation_name": "cpython",
         "implementation_version": f"{python}.0",
-        "os_name": "posix",
+        "os_name": "nt" if sys_platform == "win32" else "posix",
         "platform_machine": machine,
         "platform_python_implementation": "CPython",
         "platform_release": "",

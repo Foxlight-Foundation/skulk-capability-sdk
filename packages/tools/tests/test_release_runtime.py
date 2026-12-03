@@ -48,7 +48,9 @@ def test_build_fingerprint_checks_executable_sources_and_native_bytes(
     elif changed == "symlink":
         (roots["skulk"] / "alias.py").symlink_to(native)
     else:
-        (roots["skulk"] / "alias").symlink_to(roots["skulk_pyo3_bindings"])
+        (roots["skulk"] / "alias").symlink_to(
+            roots["skulk_pyo3_bindings"], target_is_directory=True
+        )
     if changed in ("symlink", "directory-symlink"):
         with pytest.raises(Denied):
             skulk_build_digest()
@@ -89,6 +91,6 @@ def test_source_digest_refuses_a_directory_without_skulk(tmp_path: Path) -> None
     real.mkdir(parents=True)
     (real / "__init__.py").write_text("")
     (tmp_path / "linked").mkdir()
-    (tmp_path / "linked" / "skulk").symlink_to(real)
+    (tmp_path / "linked" / "skulk").symlink_to(real, target_is_directory=True)
     with pytest.raises(Denied, match="does not hold the Skulk package"):
         skulk_source_digest(tmp_path / "linked")

@@ -12,7 +12,7 @@
     },
     "src/skulk_capability_tools/cli.py": {
       "origin": "authored",
-      "sha256": "0e80a7b576d32e88a757beeb4f07fcbecb55bfb44a90ab6947026f161668b222",
+      "sha256": "25917262f47887a2dce3fd2c75726ebf00f560c11dc372b042664e4df5030001",
       "source": "Authored public native source development over issued managed/2, calls/2 and transport/2; no private owner/provider/Core imports or implementation."
     },
     "src/skulk_capability_tools/native_author.py": {
@@ -22,7 +22,7 @@
     },
     "src/skulk_capability_tools/native_catalog.py": {
       "origin": "authored",
-      "sha256": "065f37d29700afab633150efa24b0f6d78d63703950e8a1a4b976f698a60c30a",
+      "sha256": "76a81da7db4e722ca1e9cebb954a1e200cde64d85d06c6376fd926c212b8e7f5",
       "source": "Authored from public native ABI, catalog-four and runtime-five contracts on public SDK base4361305db103fea95e86daf905cc8de3d90dc50f; no private owner/provider implementation imports."
     },
     "src/skulk_capability_tools/native_cohorts/0.7.0.json": {
@@ -67,12 +67,12 @@
     },
     "src/skulk_capability_tools/native_publishing.py": {
       "origin": "authored",
-      "sha256": "c19a2a881192518b05dc7b17f93402b3e42d8672464a20b8ab89b1431923ba99",
+      "sha256": "30e2962d3a1b1c299bbf8d8d4c55b263a0d392079c75c93b36b8dec057546063",
       "source": "Authored after public SDK base e18d7681a077c5fd458ac5c5f64d724a2413ece4 using public native ABI and public Core release3/runtime5 contracts; no owner implementation imports."
     },
     "src/skulk_capability_tools/native_runtime_recipe.py": {
       "origin": "authored",
-      "sha256": "3a6e7a6b72f6f50794565f48d938b93e613a12b44ea459e8949f44515c59187f",
+      "sha256": "55d5f8e19a973654973810b76227f9781dd3ea0e2b44f06f48cbf2c30a6f8b85",
       "source": "Authored from public native ABI, catalog-four and runtime-five contracts on public SDK base4361305db103fea95e86daf905cc8de3d90dc50f; no private owner/provider implementation imports."
     },
     "src/skulk_capability_tools/native_starter.py": {
@@ -82,12 +82,12 @@
     },
     "src/skulk_capability_tools/node_application.py": {
       "origin": "authored",
-      "sha256": "86112a11794614925a07bf1552be2e7b48ebb8c5f5806dadc84bcb63e03ae51b",
+      "sha256": "6f89063692b4236d609acd1e278b6fdfa56b83d896e72489955fcc677a7f3634",
       "source": "Public SDK author tools and selected Node packaging, without owner/provider/Core implementation imports."
     },
     "src/skulk_capability_tools/node_runtime.py": {
       "origin": "authored",
-      "sha256": "a31128dcdcb8797e2e73031917122edb71e7a97f3f581d2ae6cbf94ff58f067e",
+      "sha256": "e6e0732b72c36d5e0b2e6f4809317f2c730ded4718eaf37967c864fa125475a5",
       "source": "Public SDK author tools and selected Node packaging, without owner/provider/Core implementation imports."
     },
     "src/skulk_capability_tools/project.py": {
@@ -116,12 +116,12 @@
     },
     "build_release.py": {
       "adjustment": "Public namespaces; bounded ordinary public manifest reads; protected key reads unchanged Public native candidate build/metadata admission and explicit wheelhouse policy; legacy protocol windows remain unchanged. Public Node staging reuses native release-three/runtime-five without format changes.",
-      "extracted_sha256": "c6ef682117715365a38799052662ffb0894cae6a931c839f0d714ad4a04d4d4c",
+      "extracted_sha256": "9741db8e514fc0bd7963191ee43cdf9c196921d0cd43772ceb31aba455f170e6",
       "source_sha256": "34fdef85eb4a1317a4de9a4a369fcc200d4aa9ee04d434b9f98201f66bb29129"
     },
     "catalog.py": {
       "adjustment": "Public namespace/import boundary; share and enforce complete signed catalog reader envelope before writing",
-      "extracted_sha256": "aef0665f59e479b5710172303f9e44a36412fa1c2d83e5f3c5249d1a8b3229f1",
+      "extracted_sha256": "cb00d2cac7afa809aefa459dd427d02a541997e712766d103a79f5d40d17a030",
       "source_sha256": "8e11306d06993728c2c591893f0ecd33be1315efca8ca16944cb25a3c5fb3fb9"
     },
     "describe.py": {
@@ -131,7 +131,7 @@
     },
     "packaging.py": {
       "adjustment": "Public namespaces; remove private owner source packing/import exemptions; author code uses public SDK interfaces Public native candidate build/metadata admission and explicit wheelhouse policy; legacy protocol windows remain unchanged.",
-      "extracted_sha256": "73c1e01552f3565c1f3fec91872d53396e1942b7a13f2679193852e3e126ddef",
+      "extracted_sha256": "22a54f467fa1993ad305cc8247a62692af03da69724d7335ba7221ccd826e50b",
       "source_sha256": "dd297be10b415737807ae12bdc208c1145fb3711b7e9b80c57e7f67cfe5af75c"
     },
     "publication_admission.py": {
@@ -146,17 +146,17 @@
     },
     "releases.py": {
       "adjustment": "Public namespace/import boundary; no provider or owner effects copied",
-      "extracted_sha256": "7a583623f18e5b93a964962d3e78ac73f2e732025aa66573432dca0403001f70",
+      "extracted_sha256": "5d674207b06f0111917ae2e4d60ec30a271c56c5caf64bbce9e34283f19c6f31",
       "source_sha256": "041f4020eb68c176acefc153ebd7111f6b2bb3bc4c1b1dc896d352ce7df913b3"
     },
     "runtime_release.py": {
       "adjustment": "Public namespace/import boundary; no provider or owner effects copied Public native candidate build/metadata admission and explicit wheelhouse policy; legacy protocol windows remain unchanged.",
-      "extracted_sha256": "fd837009bfbeda5afb971d4ad49981802730def66db0bddbb80cc029dd577582",
+      "extracted_sha256": "4643d90393a09226450ab9731a641f234d6e184b5b14f0b69885818675658ad3",
       "source_sha256": "68b966e0772d5995dec269a136efcf01350e523ec66e2e04d3dd71089b5e03d2"
     },
     "wheelhouse.py": {
       "adjustment": "Public namespaces; direct locked wheel URLs; bounded HTTPS redirects with no inherited authorization/cookies; bytes remain hash/size pinned Public native candidate build/metadata admission and explicit wheelhouse policy; legacy protocol windows remain unchanged. Universal lock resolution follows exact platform markers and source references.",
-      "extracted_sha256": "b7438721e2de40bd8ed5e54b00eef0d00ea05cb1b6d3b288c78bfbe296e4860c",
+      "extracted_sha256": "60ce79a48d02f9346ff7bf041233fe596cbfd9103482681d33a00d92045a0633",
       "source_sha256": "0090e6d737432a9f6c4f509fada62dfcffc0167f62fc6e1f17040eb281e74d44"
     }
   },
@@ -164,12 +164,12 @@
   "tests": {
     "test_release_runtime.py": {
       "adjustment": "Public namespaces only",
-      "extracted_sha256": "0f509d124388b130f72ef15d83af862c687695ec76cc21812705965e6d0a1b07",
+      "extracted_sha256": "9eae634e35404ca5af9c4b5e0010684aa9eeef855def18af56618d055cd75e8d",
       "source_sha256": "b52dd75219012079d651ff69a87ce03ef1c93e3bca2414cce4807f6d98bd62a7"
     },
     "test_wheelhouse.py": {
       "adjustment": "Public namespaces; platform-lock and old redirect-policy checks replaced by public lock and bounded credential-free redirect regressions Public native candidate build/metadata admission and explicit wheelhouse policy; legacy protocol windows remain unchanged. Universal lock resolution follows exact platform markers and source references. Added public CLI regressions for legacy SDK1 RC/floor opt-in on both Linux architectures, default refusal, preserved governed protocols and locked-hash refusal. Regression coverage for legacy URL reference opt-in/default projection on both Linux architectures and qualified receipt hash/size disagreement.",
-      "extracted_sha256": "06540d61b25577b25af20b72fbabb68b9adf11352ae249c4def9fe103946a350",
+      "extracted_sha256": "538628fb1bd60376180811a6a07bdcda6f2803345c77a3e6ee9d07ba37f291f2",
       "source_sha256": "fe7d899081fa3831d6a0843b7208291e28fb926dbc27577c134a61a4857f8ac3"
     }
   }

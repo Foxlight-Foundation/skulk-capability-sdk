@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import sys
 import time
 from pathlib import Path
 
@@ -13,6 +14,7 @@ from skulk_capability_tools.publish import publish
 from skulk_capability_tools.releases import PublisherTrust, Release, SignedRelease
 
 from skulk_capability_sdk.contracts import Denied, Descriptor, Manifest, canonical
+from skulk_capability_sdk.storage import read_private, secure_directory
 
 
 def release(tmp_path: Path) -> tuple[Path, Path, Path]:
@@ -98,7 +100,8 @@ def test_publication_excludes_keys_and_refuses_tampering_and_replacement(
     report = publish(source, trust, destination)
     assert report["files"] == 2 and report["network_verified"] is False
     assert {p.name for p in destination.iterdir()} == {"release.json", "bundle.pyz"}
-    assert (destination / "bundle.pyz").stat().st_mode & 0o777 == 0o644
+    if sys.platform != "win32":
+        assert (destination / "bundle.pyz").stat().st_mode & 0o777 == 0o644
     with pytest.raises(Denied, match="immutable"):
         publish(source, trust, destination)
     artifact.write_bytes(b"altered bytes")
@@ -133,10 +136,12 @@ def test_key_creation_refuses_replacement_and_returns_only_public_material(
 ) -> None:
     path = tmp_path / "keys" / "publisher.key"
     keygen(["--private-key", str(path)])
-    original = path.read_bytes()
+    original = read_private(path, 32)
     public = json.loads(capsys.readouterr().out)
     assert set(public) == {"public_key"} and len(public["public_key"]) == 64
-    assert path.stat().st_mode & 0o077 == 0 and len(original) == 32
+    if sys.platform != "win32":
+        assert path.stat().st_mode & 0o077 == 0
+    assert len(original) == 32
     with pytest.raises(FileExistsError):
         keygen(["--private-key", str(path)])
     assert path.read_bytes() == original
@@ -150,7 +155,7 @@ def test_catalog_refuses_a_valid_but_oversized_signed_envelope(tmp_path: Path) -
     from skulk_capability_sdk.storage import atomic_private
 
     template = tmp_path / "template"
-    template.mkdir(mode=0o700)
+    secure_directory(template)
     metadata, _, _ = release(template)
     original = SignedRelease.model_validate_json(metadata.read_bytes()).release
     key = Ed25519PrivateKey.generate()
@@ -171,7 +176,7 @@ def test_catalog_refuses_a_valid_but_oversized_signed_envelope(tmp_path: Path) -
     ]
     for index in range(32):
         directory = tmp_path / f"release-{index}"
-        directory.mkdir(mode=0o700)
+        secure_directory(directory)
         claims = original.model_copy(
             update={
                 "sequence": index + 1,

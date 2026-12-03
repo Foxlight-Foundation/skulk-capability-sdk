@@ -29,7 +29,7 @@ from skulk_capability_sdk.node_application import (
     generated_asset,
 )
 from skulk_capability_sdk.node_runtime import NODE_VERSION, measured_file
-from skulk_capability_sdk.storage import secure_directory
+from skulk_capability_sdk.storage import open_private_create, secure_directory
 
 from .inspection import read_public
 from .native_publishing import NativeManifest
@@ -274,9 +274,7 @@ def _write_artifacts(
         ("manifest.json", report.manifest.canonical_json.encode()),
         ("node-build.json", report.model_dump_json(indent=2).encode()),
     ):
-        descriptor = os.open(
-            output / name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600
-        )
+        descriptor = open_private_create(output / name, exclusive=True)
         with os.fdopen(descriptor, "wb") as stream:
             stream.write(raw)
             stream.flush()

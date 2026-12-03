@@ -20,7 +20,7 @@ from skulk_capability_sdk.node_runtime import (
     node_metadata,
     node_source,
 )
-from skulk_capability_sdk.storage import secure_directory
+from skulk_capability_sdk.storage import open_private_create, secure_directory
 
 from .runtime_release import RuntimeWheel
 
@@ -165,11 +165,7 @@ def build_node_runtime(
             (json.dumps(record.model_dump(mode="json"), indent=2) + "\n").encode(),
         ),
     ):
-        descriptor = os.open(
-            output / filename,
-            os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
-            0o600,
-        )
+        descriptor = open_private_create(output / filename, exclusive=True)
         with os.fdopen(descriptor, "wb") as stream:
             stream.write(content)
             stream.flush()

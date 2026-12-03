@@ -3,6 +3,7 @@
 import hashlib
 import os
 import stat
+import sys
 import time
 from pathlib import Path
 
@@ -26,6 +27,61 @@ from .releases import RELEASE_METADATA_MAX_BYTES, PublisherTrust
 
 def read_public(path: Path, limit: int) -> bytes:
     """Read bounded public metadata/artifacts without following links or FIFOs."""
+    if sys.platform == "win32":
+        import ctypes
+        import ctypes.wintypes as wt
+        import msvcrt
+
+        for cursor in (path, *path.parents):
+            try:
+                if os.lstat(cursor).st_file_attributes & 0x00000400:
+                    raise Denied("public artifact must be a regular file")
+            except OSError:
+                break
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel32.CreateFileW.restype = wt.HANDLE
+        kernel32.CreateFileW.argtypes = (
+            wt.LPCWSTR,
+            wt.DWORD,
+            wt.DWORD,
+            ctypes.c_void_p,
+            wt.DWORD,
+            wt.DWORD,
+            wt.HANDLE,
+        )
+        kernel32.GetFileType.restype = wt.DWORD
+        kernel32.GetFileType.argtypes = (wt.HANDLE,)
+        kernel32.CloseHandle.restype = wt.BOOL
+        kernel32.CloseHandle.argtypes = (wt.HANDLE,)
+        handle = kernel32.CreateFileW(
+            str(path),
+            0x80000000 | 0x00000080,
+            0x00000007,
+            None,
+            3,
+            0x00200000,
+            None,
+        )
+        if handle is None or handle == wt.HANDLE(-1).value:
+            raise ctypes.WinError(ctypes.get_last_error())
+        try:
+            if kernel32.GetFileType(handle) != 0x0001:
+                kernel32.CloseHandle(handle)
+                raise Denied("public artifact must be a regular file")
+            descriptor = msvcrt.open_osfhandle(handle, os.O_RDONLY)
+        except Denied:
+            raise
+        except BaseException:
+            kernel32.CloseHandle(handle)
+            raise
+        with os.fdopen(descriptor, "rb") as source:
+            info = os.fstat(source.fileno())
+            if not stat.S_ISREG(info.st_mode) or (info.st_file_attributes & 0x00000400):
+                raise Denied("public artifact must be a regular file")
+            raw = source.read(limit + 1)
+        if len(raw) > limit:
+            raise Denied("public artifact exceeds its byte bound")
+        return raw
     descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     with os.fdopen(descriptor, "rb") as source:
         if not stat.S_ISREG(os.fstat(source.fileno()).st_mode):

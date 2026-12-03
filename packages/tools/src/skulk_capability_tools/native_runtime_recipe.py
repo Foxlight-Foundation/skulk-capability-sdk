@@ -21,9 +21,12 @@ class NativeRuntimeRecipe(BaseModel):
     format: Literal[2] = Field(description="Explicit native recipe version.")
     owner_version: str = Field(description="Exact separately licensed owner version.")
     sdk_version: str = Field(description="Exact public author SDK version.")
-    platform: Literal["macos-arm64", "linux-glibc-x86_64", "linux-glibc-aarch64"] = (
-        Field(description="Selected native binary family.")
-    )
+    platform: Literal[
+        "macos-arm64",
+        "linux-glibc-x86_64",
+        "linux-glibc-aarch64",
+        "windows-x86_64",
+    ] = Field(description="Selected native binary family.")
     source_owner_commit: str = Field(
         pattern=r"^[a-f0-9]{40}$", description="Immutable owner build source."
     )

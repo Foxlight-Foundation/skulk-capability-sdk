@@ -1,6 +1,6 @@
 # SDK Native Reference
 
-The current source is reference0.2.1 for SDK1.0.1/native0.7.0. See the
+The current source is reference0.2.2 for SDK1.0.2/native0.7.1. See the
 [SDK1 cohort](../../docs/sdk1-cohort.md) for matching runtime qualification.
 The earlier reference0.1.0 and signed0.2.0 inputs retain their original bytes.
 This is an optional developer example; normal Skulk and Integrator use do not

@@ -83,7 +83,14 @@ def bundle(tmp_path_factory: pytest.TempPathFactory) -> Path:
     select_node(Path(sys.prefix))
     entry = Path(os.environ["SKULK_TYPESCRIPT_ENTRY"])
     assert entry.is_absolute() and entry.is_file()
-    source = project(tmp_path_factory.mktemp("node-project") / "project")
+    root_dir = tmp_path_factory.mktemp("node-project")
+    if sys.platform == "win32":
+        from skulk_capability_sdk.storage import secure_directory
+
+        secure_directory(root_dir / "private")
+        source = project(root_dir / "private/project")
+    else:
+        source = project(root_dir / "project")
     shutil.rmtree(source / "stage/node_modules")
     modules = entry.parents[3]
     assert modules.name == "node_modules"

@@ -41,6 +41,8 @@ def main() -> None:
             "uv",
             "pip",
             "install",
+            "--link-mode",
+            "copy",
             "--python",
             sys.executable,
             "--no-deps",

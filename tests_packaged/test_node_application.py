@@ -116,6 +116,8 @@ def bundle(tmp_path_factory: pytest.TempPathFactory) -> Path:
             "uv",
             "pip",
             "install",
+            "--link-mode",
+            "copy",
             "--python",
             sys.executable,
             "--no-deps",

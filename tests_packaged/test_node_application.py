@@ -43,8 +43,9 @@ export default runtime => {
     if (call.payload.helper) {
       const name=process.platform==='win32'?'./helper.cmd':'./helper';
       const file=fileURLToPath(new URL(name, import.meta.url));
+      const cmd=(process.env.SystemRoot ?? 'C:\\\\Windows')+'\\\\System32\\\\cmd.exe';
       const {stdout}=process.platform==='win32'
-        ? await execute('cmd.exe', ['/d','/s','/c',file], {signal:call.signal})
+        ? await execute(cmd, ['/d','/c',file], {signal:call.signal})
         : await execute(file, [], {signal:call.signal});
       return {output:stdout};
     }
@@ -101,7 +102,7 @@ def bundle(tmp_path_factory: pytest.TempPathFactory) -> Path:
     (source / "stage/app.mjs").write_text(_SOURCE)
     if sys.platform == "win32":
         (source / "stage/helper.cmd").write_bytes(
-            b"@echo off\r\n<nul set /p =hello from helper"
+            b"@echo off\r\n<nul set /p =hello from helper\r\nexit /b 0\r\n"
         )
     else:
         helper = source / "stage/helper"

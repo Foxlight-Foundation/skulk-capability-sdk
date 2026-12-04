@@ -1,6 +1,7 @@
 """Real Node processes use the installed, explicitly selected public SDK reader."""
 
 import asyncio
+import functools
 import hashlib
 import importlib.metadata
 import json
@@ -19,19 +20,61 @@ from tests_native.test_application import running
 from tests_typescript.test_node_application import NodeApplication
 
 
+@functools.cache
+def _windows_private_python() -> tuple[str, str]:
+    """Create a private owner+SYSTEM launcher venv inheriting the test site-packages."""
+    import tempfile
+
+    from skulk_capability_sdk.node_runtime import measured_file
+    from skulk_capability_sdk.storage import secure_directory
+
+    venv_dir = Path(tempfile.gettempdir()) / f"skulk-ts-helper-{os.getpid()}"
+    scripts_dir = venv_dir / "Scripts"
+    site_dir = venv_dir / "Lib/site-packages"
+    exe = scripts_dir / "python.exe"
+    if not exe.is_file():
+        secure_directory(scripts_dir)
+        secure_directory(site_dir)
+        cfg_source = Path(sys.prefix) / "pyvenv.cfg"
+        cfg_bytes = (
+            cfg_source.read_bytes()
+            if cfg_source.is_file()
+            else (
+                f"home = {Path(sys.executable).parent}\n"
+                "include-system-site-packages = false\n"
+            ).encode()
+        )
+        atomic_private(venv_dir / "pyvenv.cfg", cfg_bytes)
+        atomic_private(exe, Path(sys.executable).read_bytes(), executable=True)
+        atomic_private(
+            site_dir / "workspace.pth",
+            (str(Path(sys.prefix) / "Lib/site-packages") + "\n").encode(),
+        )
+    digest = measured_file(
+        exe,
+        maximum=128 * 1024 * 1024,
+        executable=True,
+        follow_selected_link=True,
+    )
+    return str(exe), digest
+
+
 def helper(executable: Path | None = None) -> dict[str, str]:
     """Select an explicit interpreter/program and its actual measured bytes."""
-    path = executable or Path(sys.executable)
     if sys.platform == "win32":
         from skulk_capability_sdk.node_runtime import measured_file
 
+        if executable is None:
+            exe_path, digest = _windows_private_python()
+            return {"executable": exe_path, "executableSha256": digest}
         digest = measured_file(
-            path,
+            executable,
             maximum=128 * 1024 * 1024,
             executable=True,
             follow_selected_link=True,
         )
-        return {"executable": str(path), "executableSha256": digest}
+        return {"executable": str(executable), "executableSha256": digest}
+    path = executable or Path(sys.executable)
     info = path.stat()
     assert path.is_file() and info.st_uid in {0, os.getuid()}, (
         "Fixture requires a regular interpreter owned by root or this user",
@@ -271,7 +314,7 @@ def fake_helper(path: Path, body: str) -> Path:
         atomic_private(exe, Path(sys.executable).read_bytes(), executable=True)
         atomic_private(pkg_dir / "__init__.py", b"")
         atomic_private(
-            pkg_dir / "_credential_reader.py",
+            pkg_dir / "_credential_bridge.py",
             ("import sys,json,os,time\n" + body).encode(),
         )
         return exe

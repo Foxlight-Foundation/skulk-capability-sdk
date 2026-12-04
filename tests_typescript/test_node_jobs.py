@@ -474,6 +474,71 @@ async def test_invalid_backend_success_is_a_definite_failure(
         assert value["error"] == "job result does not satisfy its native schema"
 
 
+def _kill_direct_child(parent_pid: int) -> None:
+    if sys.platform == "win32":
+        import ctypes
+        import ctypes.wintypes as wt
+
+        class ProcessEntry32W(ctypes.Structure):
+            _fields_ = (
+                ("dwSize", wt.DWORD),
+                ("cntUsage", wt.DWORD),
+                ("th32ProcessID", wt.DWORD),
+                ("th32DefaultHeapID", ctypes.c_size_t),
+                ("th32ModuleID", wt.DWORD),
+                ("cntThreads", wt.DWORD),
+                ("th32ParentProcessID", wt.DWORD),
+                ("pcPriClassBase", wt.LONG),
+                ("dwFlags", wt.DWORD),
+                ("szExeFile", wt.WCHAR * 260),
+            )
+
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel32.CreateToolhelp32Snapshot.argtypes = (wt.DWORD, wt.DWORD)
+        kernel32.CreateToolhelp32Snapshot.restype = wt.HANDLE
+        kernel32.Process32FirstW.argtypes = (wt.HANDLE, ctypes.POINTER(ProcessEntry32W))
+        kernel32.Process32FirstW.restype = wt.BOOL
+        kernel32.Process32NextW.argtypes = (wt.HANDLE, ctypes.POINTER(ProcessEntry32W))
+        kernel32.Process32NextW.restype = wt.BOOL
+        kernel32.OpenProcess.argtypes = (wt.DWORD, wt.BOOL, wt.DWORD)
+        kernel32.OpenProcess.restype = wt.HANDLE
+        kernel32.TerminateProcess.argtypes = (wt.HANDLE, wt.UINT)
+        kernel32.TerminateProcess.restype = wt.BOOL
+        kernel32.CloseHandle.argtypes = (wt.HANDLE,)
+        kernel32.CloseHandle.restype = wt.BOOL
+
+        snapshot = kernel32.CreateToolhelp32Snapshot(0x00000002, 0)
+        assert snapshot and snapshot != wt.HANDLE(-1).value
+        children: list[int] = []
+        try:
+            entry = ProcessEntry32W()
+            entry.dwSize = ctypes.sizeof(ProcessEntry32W)
+            ok = kernel32.Process32FirstW(snapshot, ctypes.byref(entry))
+            while ok:
+                if int(entry.th32ParentProcessID) == parent_pid:
+                    children.append(int(entry.th32ProcessID))
+                ok = kernel32.Process32NextW(snapshot, ctypes.byref(entry))
+        finally:
+            kernel32.CloseHandle(snapshot)
+        assert len(children) == 1
+        handle = kernel32.OpenProcess(0x0001, False, children[0])
+        assert handle
+        try:
+            assert kernel32.TerminateProcess(handle, 1)
+        finally:
+            kernel32.CloseHandle(handle)
+        return
+
+    output = subprocess.check_output(["ps", "-A", "-o", "pid=,ppid="])
+    children = [
+        int(pid)
+        for pid, parent in (line.split() for line in output.decode().splitlines())
+        if int(parent) == parent_pid
+    ]
+    assert len(children) == 1
+    os.kill(children[0], signal.SIGKILL)
+
+
 async def test_helper_process_death_never_replays_ambiguous_submission(
     tmp_path: Path,
 ) -> None:
@@ -497,17 +562,7 @@ async def test_helper_process_death_never_replays_ambiguous_submission(
         )
         await wait_file(entered)
         assert app.process is not None
-        scan = await asyncio.create_subprocess_exec(
-            "ps", "-A", "-o", "pid=,ppid=", stdout=asyncio.subprocess.PIPE
-        )
-        output, _ = await scan.communicate()
-        children = [
-            int(pid)
-            for pid, parent in (line.split() for line in output.decode().splitlines())
-            if int(parent) == app.process.pid
-        ]
-        assert len(children) == 1
-        os.kill(children[0], signal.SIGKILL)
+        await asyncio.to_thread(_kill_direct_child, app.process.pid)
         async with asyncio.timeout(3):
             while True:
                 await peer.send("health", nonce="failed", ready=False, surfaces=[])

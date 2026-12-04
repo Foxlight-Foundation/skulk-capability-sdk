@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.0.3 — Windows x86_64 TypeScript/Node SDK and runtime cohort
+
+- Adopt shared native kernel `0.7.2` across macOS ARM64, glibc Linux x86_64/ARM64,
+  and Windows x86_64, adding N-API private file/directory/stdin/transport-directory
+  custody and free-function discovery exchange bindings while preserving all 14 frozen
+  contract profile digests.
+- Add `windows-x86_64` (`Node 22.23.5` `.zip` / `node.exe`) to `skulk_capability_sdk/node_cohort.json`,
+  `node_runtime`, `node_application`, and `@foxlight/skulk-capability-sdk` (`1.0.3`),
+  including `Scripts\python.exe` credential-helper resolution, `--config-fd 0` stdin
+  startup configuration, and NTFS reparse-point/DACL custody checks.
+- Advance author tools to `0.2.4` with the `0.7.2` native cohort receipt while
+  retaining issued `1.0.0`, `1.0.1`, `1.0.2`, tools `0.2.0`–`0.2.3`, and native
+  `0.7.0`–`0.7.1` artifacts.
+
 ## 1.0.2 — Windows x86_64 native kernel and Python SDK cohort
 
 - Adopt shared native kernel `0.7.1` across macOS ARM64, glibc Linux x86_64/ARM64,

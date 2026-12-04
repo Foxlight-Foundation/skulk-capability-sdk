@@ -28,6 +28,7 @@ _TAGS = {
     "macos-arm64": "macosx_11_0_arm64",
     "linux-glibc-x86_64": "manylinux_2_34_x86_64",
     "linux-glibc-aarch64": "manylinux_2_34_aarch64",
+    "windows-x86_64": "win_amd64",
 }
 
 
@@ -37,36 +38,69 @@ def _payload(archive: Path, source: NodeSource) -> tuple[bytes, bytes]:
         or measured_file(archive, maximum=64 * 1024 * 1024) != source.archive_sha256
     ):
         raise Denied("Node archive differs from reviewed upstream bytes")
-    prefix = source.archive_name.removesuffix(".tar.xz")
-    targets = {
-        prefix + "/bin/node": source.binary_size,
-        prefix + "/LICENSE": source.license_size,
-    }
     result: dict[str, bytes] = {}
     # Select two exact regular members; never extract an upstream tree, follow a
     # link, execute npm, or retain bundled tooling that the managed app does not use.
-    with archive.open("rb") as stream, tarfile.open(fileobj=stream, mode="r|xz") as tar:
-        count = total = 0
-        for member in tar:
-            count += 1
-            total += member.size
-            if count > 30000 or total > 512 * 1024 * 1024 or member.size < 0:
-                raise Denied("Node archive inventory exceeds its bound")
-            if member.name not in targets:
-                continue
-            if (
-                member.name in result
-                or not member.isfile()
-                or member.size != targets[member.name]
-            ):
-                raise Denied("Node archive contains an invalid selected member")
-            content = tar.extractfile(member)
-            if content is None:
-                raise Denied("Node archive selected member is missing")
-            result[member.name] = content.read(member.size + 1)
+    if source.archive_name.endswith(".zip"):
+        prefix = source.archive_name.removesuffix(".zip")
+        binary_member = prefix + "/node.exe"
+        license_member = prefix + "/LICENSE"
+        targets = {
+            binary_member: source.binary_size,
+            license_member: source.license_size,
+        }
+        with archive.open("rb") as stream, zipfile.ZipFile(stream, "r") as zf:
+            count = total = 0
+            for info in zf.infolist():
+                count += 1
+                total += info.file_size
+                if count > 30000 or total > 512 * 1024 * 1024 or info.file_size < 0:
+                    raise Denied("Node archive inventory exceeds its bound")
+                if info.filename not in targets:
+                    continue
+                mode_type = stat.S_IFMT(info.external_attr >> 16)
+                if (
+                    info.filename in result
+                    or info.is_dir()
+                    or mode_type == stat.S_IFLNK
+                    or info.file_size != targets[info.filename]
+                ):
+                    raise Denied("Node archive contains an invalid selected member")
+                with zf.open(info, "r") as content:
+                    result[info.filename] = content.read(info.file_size + 1)
+    else:
+        prefix = source.archive_name.removesuffix(".tar.xz")
+        binary_member = prefix + "/bin/node"
+        license_member = prefix + "/LICENSE"
+        targets = {
+            binary_member: source.binary_size,
+            license_member: source.license_size,
+        }
+        with (
+            archive.open("rb") as stream,
+            tarfile.open(fileobj=stream, mode="r|xz") as tar,
+        ):
+            count = total = 0
+            for member in tar:
+                count += 1
+                total += member.size
+                if count > 30000 or total > 512 * 1024 * 1024 or member.size < 0:
+                    raise Denied("Node archive inventory exceeds its bound")
+                if member.name not in targets:
+                    continue
+                if (
+                    member.name in result
+                    or not member.isfile()
+                    or member.size != targets[member.name]
+                ):
+                    raise Denied("Node archive contains an invalid selected member")
+                content = tar.extractfile(member)
+                if content is None:
+                    raise Denied("Node archive selected member is missing")
+                result[member.name] = content.read(member.size + 1)
     if set(result) != set(targets):
         raise Denied("Node archive omits a selected member")
-    binary, license_text = result[prefix + "/bin/node"], result[prefix + "/LICENSE"]
+    binary, license_text = result[binary_member], result[license_member]
     if (
         len(binary) != source.binary_size
         or len(license_text) != source.license_size
@@ -87,9 +121,14 @@ def node_wheel(archive: Path, family: NodePlatform) -> tuple[str, bytes]:
     binary, license_text = _payload(archive, source)
     tag = "py3-none-" + _TAGS[family]
     metadata = f"skulk_node_runtime-{NODE_VERSION}.dist-info"
+    binary_rel = (
+        "_skulk_node_runtime/bin/node.exe"
+        if family == "windows-x86_64"
+        else "_skulk_node_runtime/bin/node"
+    )
     members = {
         "_skulk_node_runtime/__init__.py": b'"""Pinned Node runtime assets."""\n',
-        "_skulk_node_runtime/bin/node": binary,
+        binary_rel: binary,
         "_skulk_node_runtime/LICENSE": license_text,
         "_skulk_node_runtime/runtime.json": node_metadata(source),
         metadata + "/licenses/LICENSE": license_text,
@@ -109,9 +148,7 @@ def node_wheel(archive: Path, family: NodePlatform) -> tuple[str, bytes]:
     }
     return (
         f"skulk_node_runtime-{NODE_VERSION}-{tag}.whl",
-        asset_wheel_bytes(
-            members, metadata, executable={"_skulk_node_runtime/bin/node"}
-        ),
+        asset_wheel_bytes(members, metadata, executable={binary_rel}),
     )
 
 

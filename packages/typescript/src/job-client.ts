@@ -1,4 +1,5 @@
 import {spawn, type ChildProcessWithoutNullStreams} from 'node:child_process';
+import {tmpdir} from 'node:os';
 import {fileURLToPath} from 'node:url';
 import {jobFrames, sendJobFrame} from './job-channel.js';
 import {number, text, type JsonObject, type JsonValue} from './json.js';
@@ -24,8 +25,12 @@ export class JobClient {
   constructor(adapter: (raw: string) => Promise<void>, failed: () => void) {
     this.#adapter = adapter; this.#failed = failed;
     // No parent provider credentials or NODE_OPTIONS enter the storage helper.
+    const helperEnv: NodeJS.ProcessEnv = process.platform === 'win32'
+      ? {SystemRoot: process.env.SystemRoot ?? process.env.SYSTEMROOT ?? 'C:\\Windows',
+         TEMP: tmpdir(), TMP: tmpdir(), USERPROFILE: process.env.USERPROFILE ?? tmpdir()}
+      : {LANG: 'C.UTF-8'};
     this.#child = spawn(process.execPath, [fileURLToPath(new URL('./job-worker.js', import.meta.url))], {
-      detached: false, stdio: ['pipe', 'pipe', 'pipe'], env: {LANG: 'C.UTF-8'},
+      detached: false, stdio: ['pipe', 'pipe', 'pipe'], env: helperEnv,
     });
     this.#exit = new Promise(resolve => {
       this.#child.once('error', () => this.#fail());
@@ -47,7 +52,10 @@ export class JobClient {
     this.#failure = true;
     for (const pending of this.#pending.values()) pending.reject(new Error('Job helper unavailable'));
     this.#pending.clear(); this.#failed();
-    if (!this.#closed) this.#child.kill('SIGKILL');
+    if (!this.#closed) {
+      if (process.platform === 'win32') this.#child.kill();
+      else this.#child.kill('SIGKILL');
+    }
   }
   async #read(): Promise<void> {
     for await (const message of jobFrames(this.#child.stdout)) {

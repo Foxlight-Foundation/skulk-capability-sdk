@@ -41,8 +41,12 @@ export default runtime => {
     async setup(startup) {reader=startup.credentials;}});
   app.unary('example', async call => {
     if (call.payload.helper) {
-      const file=fileURLToPath(new URL('./helper', import.meta.url));
-      const {stdout}=await execute(file, [], {signal:call.signal});
+      const name=process.platform==='win32'?'./helper.cmd':'./helper';
+      const file=fileURLToPath(new URL(name, import.meta.url));
+      const cmd=(process.env.SystemRoot ?? 'C:\\\\Windows')+'\\\\System32\\\\cmd.exe';
+      const {stdout}=process.platform==='win32'
+        ? await execute(cmd, ['/d','/c',file], {signal:call.signal})
+        : await execute(file, [], {signal:call.signal});
       return {output:stdout};
     }
     if (call.payload.cancel && !call.signal.aborted) await new Promise(resolve =>
@@ -80,16 +84,30 @@ def bundle(tmp_path_factory: pytest.TempPathFactory) -> Path:
     select_node(Path(sys.prefix))
     entry = Path(os.environ["SKULK_TYPESCRIPT_ENTRY"])
     assert entry.is_absolute() and entry.is_file()
-    source = project(tmp_path_factory.mktemp("node-project") / "project")
+    root_dir = tmp_path_factory.mktemp("node-project")
+    if sys.platform == "win32":
+        from skulk_capability_sdk.storage import secure_directory
+
+        secure_directory(root_dir / "private")
+        source = project(root_dir / "private/project")
+    else:
+        source = project(root_dir / "project")
     shutil.rmtree(source / "stage/node_modules")
     modules = entry.parents[3]
     assert modules.name == "node_modules"
-    shutil.copytree(modules, source / "stage/node_modules", symlinks=True)
+    shutil.copytree(
+        modules, source / "stage/node_modules", symlinks=(sys.platform != "win32")
+    )
     assert (source / "stage" / NODE_LAUNCHER).is_file()
     (source / "stage/app.mjs").write_text(_SOURCE)
-    helper = source / "stage/helper"
-    helper.write_text("#!/bin/sh\nprintf 'hello from helper'\n")
-    helper.chmod(0o755)
+    if sys.platform == "win32":
+        (source / "stage/helper.cmd").write_bytes(
+            b"@echo off\r\n<nul set /p =hello from helper\r\nexit /b 0\r\n"
+        )
+    else:
+        helper = source / "stage/helper"
+        helper.write_text("#!/bin/sh\nprintf 'hello from helper'\n")
+        helper.chmod(0o755)
     selected_output = os.environ.get("SKULK_NODE_QUALIFICATION_OUTPUT")
     output = Path(selected_output) if selected_output else source.parent / "build"
     report = build_node_project(source, output)
@@ -99,6 +117,8 @@ def bundle(tmp_path_factory: pytest.TempPathFactory) -> Path:
             "uv",
             "pip",
             "install",
+            "--link-mode",
+            "copy",
             "--python",
             sys.executable,
             "--no-deps",
@@ -122,19 +142,47 @@ class PackagedApplication:
         """Use the normal Python zipapp argv and preserve the owning process PID."""
 
         async def spawn() -> None:
-            self.process = await asyncio.create_subprocess_exec(
-                sys.executable,
-                "-I",
-                "-B",
-                str(self.bundle),
-                "--config-fd",
-                str(configuration_descriptor),
-                pass_fds=(configuration_descriptor,),
-                start_new_session=True,
-                stdout=asyncio.subprocess.DEVNULL,
-                stderr=asyncio.subprocess.PIPE,
-                env={"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8"},
-            )
+            if sys.platform == "win32":
+                system_root = os.environ.get("SystemRoot") or os.environ.get(
+                    "SYSTEMROOT", r"C:\Windows"
+                )
+                temp_dir = (
+                    os.environ.get("TEMP")
+                    or os.environ.get("TMP")
+                    or str(self.bundle.parent)
+                )
+                self.process = await asyncio.create_subprocess_exec(
+                    sys.executable,
+                    "-I",
+                    "-B",
+                    str(self.bundle),
+                    "--config-fd",
+                    "0",
+                    stdin=configuration_descriptor,
+                    stdout=asyncio.subprocess.DEVNULL,
+                    stderr=asyncio.subprocess.PIPE,
+                    env={
+                        "SystemRoot": system_root,
+                        "PATH": str(Path(system_root) / "System32"),
+                        "TEMP": temp_dir,
+                        "TMP": temp_dir,
+                        "USERPROFILE": os.environ.get("USERPROFILE", temp_dir),
+                    },
+                )
+            else:
+                self.process = await asyncio.create_subprocess_exec(
+                    sys.executable,
+                    "-I",
+                    "-B",
+                    str(self.bundle),
+                    "--config-fd",
+                    str(configuration_descriptor),
+                    pass_fds=(configuration_descriptor,),
+                    start_new_session=True,
+                    stdout=asyncio.subprocess.DEVNULL,
+                    stderr=asyncio.subprocess.PIPE,
+                    env={"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8"},
+                )
 
         acquisition = asyncio.create_task(spawn())
         try:
@@ -147,9 +195,12 @@ class PackagedApplication:
             os.close(configuration_descriptor)
             if self.process is not None:
                 if self.process.returncode is None:
-                    os.killpg(self.process.pid, signal.SIGKILL)
+                    if sys.platform == "win32":
+                        self.process.kill()
+                    else:
+                        os.killpg(self.process.pid, signal.SIGKILL)
                     await self.process.wait()
-                else:
+                elif sys.platform != "win32":
                     with pytest.raises(ProcessLookupError):
                         os.killpg(self.process.pid, 0)
 
@@ -165,12 +216,22 @@ async def test_packaged_node_exact_runtime_caller_restart_and_shutdown(
             frame, body = await peer.receive()
             assert frame["error"] is None
             assert app.process is not None
-            assert _OBJECT.validate_json(body) == {
-                "output": "hello",
-                "pid": app.process.pid,
-                "version": "v22.23.5",
-                "caller": "client:original",
-            }
+            actual = _OBJECT.validate_json(body)
+            if sys.platform == "win32":
+                pid = actual.pop("pid")
+                assert isinstance(pid, int) and pid > 0 and pid != app.process.pid
+                assert actual == {
+                    "output": "hello",
+                    "version": "v22.23.5",
+                    "caller": "client:original",
+                }
+            else:
+                assert actual == {
+                    "output": "hello",
+                    "pid": app.process.pid,
+                    "version": "v22.23.5",
+                    "caller": "client:original",
+                }
             await peer.health()
 
 

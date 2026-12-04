@@ -67,7 +67,7 @@
     },
     "src/skulk_capability_tools/native_publishing.py": {
       "origin": "authored",
-      "sha256": "30e2962d3a1b1c299bbf8d8d4c55b263a0d392079c75c93b36b8dec057546063",
+      "sha256": "db6c108d7a84758dc917caf8449d33112f7a1b1d3d37f80624028bdd176f1755",
       "source": "Authored after public SDK base e18d7681a077c5fd458ac5c5f64d724a2413ece4 using public native ABI and public Core release3/runtime5 contracts; no owner implementation imports."
     },
     "src/skulk_capability_tools/native_runtime_recipe.py": {
@@ -82,12 +82,12 @@
     },
     "src/skulk_capability_tools/node_application.py": {
       "origin": "authored",
-      "sha256": "6f89063692b4236d609acd1e278b6fdfa56b83d896e72489955fcc677a7f3634",
+      "sha256": "5169621d12f7fcf085edddfb69d954d8c7bad8cd567dd0aece935ea52444ca3c",
       "source": "Public SDK author tools and selected Node packaging, without owner/provider/Core implementation imports."
     },
     "src/skulk_capability_tools/node_runtime.py": {
       "origin": "authored",
-      "sha256": "e6e0732b72c36d5e0b2e6f4809317f2c730ded4718eaf37967c864fa125475a5",
+      "sha256": "c7e8989805a6a02f88d97f8776abf46b3d58674e4b38e763f1787d111b2787c6",
       "source": "Public SDK author tools and selected Node packaging, without owner/provider/Core implementation imports."
     },
     "src/skulk_capability_tools/project.py": {
@@ -99,6 +99,11 @@
       "origin": "authored",
       "sha256": "6e735aa2aa8d5472321ad4e8e185c35c7fa7a747521a683d47f134cd98504408",
       "source": "Authored from public native ABI, catalog-four and runtime-five contracts on public SDK base4361305db103fea95e86daf905cc8de3d90dc50f; no private owner/provider implementation imports."
+    },
+    "src/skulk_capability_tools/native_cohorts/0.7.2.json": {
+      "sha256": "44ff1cbe253e1d7287d09b249736d5b9e857ff46595ea296a7384192338afeac",
+      "origin": "public-release",
+      "source": "https://github.com/Foxlight-Foundation/skulk-capability-sdk/releases/download/native-v0.7.2/native-candidates.json"
     }
   },
   "format": 2,

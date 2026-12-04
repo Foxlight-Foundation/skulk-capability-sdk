@@ -89,8 +89,9 @@ permission changes cannot silently turn a staged helper into a different asset.
 
 The reviewed cohort in `skulk_capability_sdk/node_cohort.json` pins the official
 Node **22.23.5** archive, extracted binary and full license by SHA256 and size
-for macOS ARM64 and glibc Linux x86_64/ARM64. The platform floor is macOS 11 or
-glibc 2.34. It carries no npm executable, compiler or source-build fallback.
+for macOS ARM64, glibc Linux x86_64/ARM64, and Windows x86_64 (`win_amd64`).
+The platform floor is macOS 11, glibc 2.34, or Windows x86_64. It carries no npm
+executable, compiler or source-build fallback.
 The upstream release is described in the
 [Node release notes](https://nodejs.org/en/blog/release/v22.23.5).
 

@@ -1,11 +1,10 @@
-import {createHash} from 'node:crypto';
 import {spawn} from 'node:child_process';
-import {constants} from 'node:fs';
-import {open} from 'node:fs/promises';
-import {isAbsolute} from 'node:path';
+import {tmpdir} from 'node:os';
+import {isAbsolute, join} from 'node:path';
 import {inspect} from 'node:util';
 import {credentialCohort} from './credential-cohort.js';
 import {encodeJson, object, parseJson, text, utf8, type JsonObject} from './json.js';
+import {native} from './native.js';
 import {Cancelled, check, type Resource} from './resources.js';
 
 /** A selected runtime's explicit interpreter; never discovered from PATH/env. */
@@ -68,26 +67,10 @@ export class CredentialReader implements Resource {
     if (this.#tasks.size >= 8 || this.#helper === undefined || this.#configuration === null) throw new CredentialUnavailable();
     try {
       // Hash a bounded actual regular file, not an ambient command/shebang.
-      // The selected interpreter can be a venv symlink. NONBLOCK lets fstat
-      // reject a substituted FIFO without leaving an unowned blocked open.
-      const handle = await open(this.#helper.executable, constants.O_RDONLY | constants.O_NONBLOCK);
-      try {
-        const info = await handle.stat();
-        if (!info.isFile() || info.size > 128 * 1024 * 1024 || (info.mode & 0o022) !== 0
-            || (info.uid !== 0 && info.uid !== process.getuid?.())) throw new CredentialUnavailable();
-        const hash = createHash('sha256'), chunk = Buffer.alloc(1024 * 1024);
-        let size = 0;
-        while (true) {
-          if (signal !== undefined) check(signal);
-          if (this.#closing) throw new Cancelled();
-          const {bytesRead} = await handle.read(chunk, 0, chunk.length, null);
-          if (bytesRead === 0) break;
-          size += bytesRead;
-          if (size > 128 * 1024 * 1024) throw new CredentialUnavailable();
-          hash.update(chunk.subarray(0, bytesRead));
-        }
-        if (hash.digest('hex') !== this.#helper.executableSha256) throw new CredentialUnavailable();
-      } finally { await handle.close(); }
+      // The selected interpreter can be a venv symlink; native measurement
+      // checks trusted ownership/ACL and rejects FIFOs/reparse escapes safely.
+      const actualDigest = await native.measureTrustedFile(this.#helper.executable, 128 * 1024 * 1024, true);
+      if (actualDigest !== this.#helper.executableSha256) throw new CredentialUnavailable();
       if (signal !== undefined) check(signal);
       if (this.#closing) throw new Cancelled();
       const request = encodeJson({protocol: 1, configuration: this.#configuration,
@@ -101,15 +84,28 @@ export class CredentialReader implements Resource {
   }
   #execute(executable: string, request: Buffer, required: boolean, signal: AbortSignal | undefined): Promise<SecretBytes | null> {
     return new Promise((resolve, reject) => {
-      const env: NodeJS.ProcessEnv = {PATH:'/usr/bin:/bin',LANG:'C.UTF-8'};
-      if (process.platform === 'linux') env.DBUS_SESSION_BUS_ADDRESS = `unix:path=/run/user/${process.getuid?.()}/bus`;
+      let env: NodeJS.ProcessEnv;
+      if (process.platform === 'win32') {
+        const systemRoot = process.env.SystemRoot ?? process.env.SYSTEMROOT ?? 'C:\\Windows';
+        const temp = tmpdir();
+        env = {SystemRoot: systemRoot, PATH: join(systemRoot, 'System32'), TEMP: temp, TMP: temp,
+          USERPROFILE: process.env.USERPROFILE ?? temp};
+      } else {
+        env = {PATH:'/usr/bin:/bin',LANG:'C.UTF-8'};
+        if (process.platform === 'linux') env.DBUS_SESSION_BUS_ADDRESS = `unix:path=/run/user/${process.getuid?.()}/bus`;
+      }
       const child = spawn(executable, ['-I', '-B', '-m', 'skulk_capability_sdk._credential_bridge'], {
         env, stdio:['pipe','pipe','ignore'], detached:false,
       });
       let buffer: Buffer = Buffer.alloc(0), hello = false, reply: JsonObject | undefined;
       let failed = false, cancelled = false, exited = false;
       let timer: NodeJS.Timeout;
-      const kill = (): void => { if (!exited) { try {child.kill('SIGKILL');} catch {failed = true;} } };
+      const kill = (): void => {
+        if (!exited) {
+          try { if (process.platform === 'win32') child.kill(); else child.kill('SIGKILL'); }
+          catch { failed = true; }
+        }
+      };
       const stop = (): void => { cancelled = true; kill(); };
       const running: RunningRead = {stop}; this.#children.add(running);
       const unavailable = (): void => { failed = true; kill(); };

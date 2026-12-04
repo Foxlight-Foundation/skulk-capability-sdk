@@ -6,6 +6,8 @@ import os
 import shutil
 import signal
 import sqlite3
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -18,7 +20,7 @@ from skulk_capability_sdk.operations import (
     OperationPlan,
     OperationStatus,
 )
-from skulk_capability_sdk.storage import HostLock
+from skulk_capability_sdk.storage import HostLock, secure_directory
 from tests_native.test_application import running
 from tests_native.test_jobs import (
     Backend,
@@ -230,21 +232,43 @@ async def direct_job_script(tmp_path: Path, body: str) -> bytes:
         + ",descriptors:spec.descriptors()});\n"
         + body
     )
-    process = await asyncio.create_subprocess_exec(
-        node,
-        str(script),
-        start_new_session=True,
-        stdout=asyncio.subprocess.PIPE,
-        stderr=asyncio.subprocess.PIPE,
-        env={"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8"},
-    )
+    if sys.platform == "win32":
+        system_root = os.environ.get("SystemRoot") or os.environ.get(
+            "SYSTEMROOT", r"C:\Windows"
+        )
+        temp_dir = os.environ.get("TEMP") or os.environ.get("TMP") or str(tmp_path)
+        process = await asyncio.create_subprocess_exec(
+            node,
+            str(script),
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+            env={
+                "SystemRoot": system_root,
+                "PATH": str(Path(system_root) / "System32"),
+                "TEMP": temp_dir,
+                "TMP": temp_dir,
+                "USERPROFILE": os.environ.get("USERPROFILE", temp_dir),
+            },
+        )
+    else:
+        process = await asyncio.create_subprocess_exec(
+            node,
+            str(script),
+            start_new_session=True,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+            env={"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8"},
+        )
     try:
         output, error = await asyncio.wait_for(process.communicate(), 6)
         assert process.returncode == 0, error.decode()
         return output
     finally:
         if process.returncode is None:
-            os.killpg(process.pid, signal.SIGKILL)
+            if sys.platform == "win32":
+                process.kill()
+            else:
+                os.killpg(process.pid, signal.SIGKILL)
             await process.wait()
 
 
@@ -450,6 +474,71 @@ async def test_invalid_backend_success_is_a_definite_failure(
         assert value["error"] == "job result does not satisfy its native schema"
 
 
+def _kill_direct_child(parent_pid: int) -> None:
+    if sys.platform == "win32":
+        import ctypes
+        import ctypes.wintypes as wt
+
+        class ProcessEntry32W(ctypes.Structure):
+            _fields_ = (
+                ("dwSize", wt.DWORD),
+                ("cntUsage", wt.DWORD),
+                ("th32ProcessID", wt.DWORD),
+                ("th32DefaultHeapID", ctypes.c_size_t),
+                ("th32ModuleID", wt.DWORD),
+                ("cntThreads", wt.DWORD),
+                ("th32ParentProcessID", wt.DWORD),
+                ("pcPriClassBase", wt.LONG),
+                ("dwFlags", wt.DWORD),
+                ("szExeFile", wt.WCHAR * 260),
+            )
+
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel32.CreateToolhelp32Snapshot.argtypes = (wt.DWORD, wt.DWORD)
+        kernel32.CreateToolhelp32Snapshot.restype = wt.HANDLE
+        kernel32.Process32FirstW.argtypes = (wt.HANDLE, ctypes.POINTER(ProcessEntry32W))
+        kernel32.Process32FirstW.restype = wt.BOOL
+        kernel32.Process32NextW.argtypes = (wt.HANDLE, ctypes.POINTER(ProcessEntry32W))
+        kernel32.Process32NextW.restype = wt.BOOL
+        kernel32.OpenProcess.argtypes = (wt.DWORD, wt.BOOL, wt.DWORD)
+        kernel32.OpenProcess.restype = wt.HANDLE
+        kernel32.TerminateProcess.argtypes = (wt.HANDLE, wt.UINT)
+        kernel32.TerminateProcess.restype = wt.BOOL
+        kernel32.CloseHandle.argtypes = (wt.HANDLE,)
+        kernel32.CloseHandle.restype = wt.BOOL
+
+        snapshot = kernel32.CreateToolhelp32Snapshot(0x00000002, 0)
+        assert snapshot and snapshot != wt.HANDLE(-1).value
+        children: list[int] = []
+        try:
+            entry = ProcessEntry32W()
+            entry.dwSize = ctypes.sizeof(ProcessEntry32W)
+            ok = kernel32.Process32FirstW(snapshot, ctypes.byref(entry))
+            while ok:
+                if int(entry.th32ParentProcessID) == parent_pid:
+                    children.append(int(entry.th32ProcessID))
+                ok = kernel32.Process32NextW(snapshot, ctypes.byref(entry))
+        finally:
+            kernel32.CloseHandle(snapshot)
+        assert len(children) == 1
+        handle = kernel32.OpenProcess(0x0001, False, children[0])
+        assert handle
+        try:
+            assert kernel32.TerminateProcess(handle, 1)
+        finally:
+            kernel32.CloseHandle(handle)
+        return
+
+    output = subprocess.check_output(["ps", "-A", "-o", "pid=,ppid="])
+    children = [
+        int(pid)
+        for pid, parent in (line.split() for line in output.decode().splitlines())
+        if int(parent) == parent_pid
+    ]
+    assert len(children) == 1
+    os.kill(children[0], signal.SIGKILL)
+
+
 async def test_helper_process_death_never_replays_ambiguous_submission(
     tmp_path: Path,
 ) -> None:
@@ -473,17 +562,7 @@ async def test_helper_process_death_never_replays_ambiguous_submission(
         )
         await wait_file(entered)
         assert app.process is not None
-        scan = await asyncio.create_subprocess_exec(
-            "ps", "-A", "-o", "pid=,ppid=", stdout=asyncio.subprocess.PIPE
-        )
-        output, _ = await scan.communicate()
-        children = [
-            int(pid)
-            for pid, parent in (line.split() for line in output.decode().splitlines())
-            if int(parent) == app.process.pid
-        ]
-        assert len(children) == 1
-        os.kill(children[0], signal.SIGKILL)
+        await asyncio.to_thread(_kill_direct_child, app.process.pid)
         async with asyncio.timeout(3):
             while True:
                 await peer.send("health", nonce="failed", ready=False, surfaces=[])
@@ -672,23 +751,46 @@ async def test_job_binding_changes_fail_before_recovery(
     assert result == b"refused" and primary.read_bytes() == before
 
 
+def _prepare_unsafe_marker(tmp_path: Path, marker: Path, kind: str) -> None:
+    if kind == "symlink":
+        if sys.platform == "win32":
+            target = tmp_path / "target_dir"
+            target.mkdir()
+            subprocess.run(
+                ["cmd", "/c", "mklink", "/J", str(marker), str(target)],
+                check=True,
+                capture_output=True,
+            )
+        else:
+            target = tmp_path / "target"
+            target.write_text("must not be read or changed")
+            marker.symlink_to(target)
+    elif kind == "fifo":
+        if hasattr(os, "mkfifo"):
+            os.mkfifo(marker, mode=0o600)
+        else:
+            marker.mkdir()
+    else:
+        marker.write_text("{}")
+        if sys.platform == "win32":
+            subprocess.run(
+                ["icacls", str(marker), "/grant", "*S-1-1-0:(R)"],
+                check=True,
+                capture_output=True,
+            )
+        else:
+            marker.chmod(0o644)
+
+
 @pytest.mark.parametrize("kind", ["symlink", "fifo", "public"])
 async def test_unsafe_job_marker_is_never_followed_or_blocking(
     tmp_path: Path, kind: str
 ) -> None:
     """Private metadata admission rejects special files before opening a journal."""
     directory = tmp_path / "jobs"
-    directory.mkdir(mode=0o700)
+    secure_directory(directory)
     marker = directory / "native-jobs.json"
-    if kind == "symlink":
-        target = tmp_path / "target"
-        target.write_text("must not be read or changed")
-        marker.symlink_to(target)
-    elif kind == "fifo":
-        os.mkfifo(marker, mode=0o600)
-    else:
-        marker.write_text("{}")
-        marker.chmod(0o644)
+    _prepare_unsafe_marker(tmp_path, marker, kind)
     assert (
         await direct_job_script(
             tmp_path,
@@ -708,7 +810,7 @@ async def test_python_owner_fence_blocks_node_before_state_inspection(
 ) -> None:
     """Node must share the real Python facade fence, not only the inner journal lock."""
     directory = tmp_path / "jobs"
-    directory.mkdir(mode=0o700)
+    secure_directory(directory)
     fence = HostLock(directory / "custody")
     try:
         assert (

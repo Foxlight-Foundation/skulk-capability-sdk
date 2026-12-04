@@ -1,7 +1,9 @@
 """Real Node processes use the installed, explicitly selected public SDK reader."""
 
 import asyncio
+import functools
 import hashlib
+import importlib.metadata
 import json
 import os
 import shlex
@@ -18,8 +20,60 @@ from tests_native.test_application import running
 from tests_typescript.test_node_application import NodeApplication
 
 
+@functools.cache
+def _windows_private_python() -> tuple[str, str]:
+    """Create a private owner+SYSTEM launcher venv inheriting the test site-packages."""
+    import tempfile
+
+    from skulk_capability_sdk.node_runtime import measured_file
+    from skulk_capability_sdk.storage import secure_directory
+
+    venv_dir = Path(tempfile.gettempdir()) / f"skulk-ts-helper-{os.getpid()}"
+    scripts_dir = venv_dir / "Scripts"
+    site_dir = venv_dir / "Lib/site-packages"
+    exe = scripts_dir / "python.exe"
+    if not exe.is_file():
+        secure_directory(scripts_dir)
+        secure_directory(site_dir)
+        cfg_source = Path(sys.prefix) / "pyvenv.cfg"
+        cfg_bytes = (
+            cfg_source.read_bytes()
+            if cfg_source.is_file()
+            else (
+                f"home = {Path(sys.executable).parent}\n"
+                "include-system-site-packages = false\n"
+            ).encode()
+        )
+        atomic_private(venv_dir / "pyvenv.cfg", cfg_bytes)
+        atomic_private(exe, Path(sys.executable).read_bytes(), executable=True)
+        atomic_private(
+            site_dir / "workspace.pth",
+            (str(Path(sys.prefix) / "Lib/site-packages") + "\n").encode(),
+        )
+    digest = measured_file(
+        exe,
+        maximum=128 * 1024 * 1024,
+        executable=True,
+        follow_selected_link=True,
+    )
+    return str(exe), digest
+
+
 def helper(executable: Path | None = None) -> dict[str, str]:
     """Select an explicit interpreter/program and its actual measured bytes."""
+    if sys.platform == "win32":
+        from skulk_capability_sdk.node_runtime import measured_file
+
+        if executable is None:
+            exe_path, digest = _windows_private_python()
+            return {"executable": exe_path, "executableSha256": digest}
+        digest = measured_file(
+            executable,
+            maximum=128 * 1024 * 1024,
+            executable=True,
+            follow_selected_link=True,
+        )
+        return {"executable": str(executable), "executableSha256": digest}
     path = executable or Path(sys.executable)
     info = path.stat()
     assert path.is_file() and info.st_uid in {0, os.getuid()}, (
@@ -170,7 +224,10 @@ async def test_node_reader_refuses_without_fallback(tmp_path: Path, fault: str) 
     elif fault in {"fifo-program", "oversized-program"}:
         program = tmp_path / "unusable-program"
         if fault == "fifo-program":
-            os.mkfifo(program, 0o600)
+            if hasattr(os, "mkfifo"):
+                os.mkfifo(program, 0o600)
+            else:
+                program.mkdir()
         else:
             with program.open("wb") as output:
                 output.truncate(129 * 1024 * 1024)
@@ -206,8 +263,61 @@ async def test_node_reader_refuses_without_fallback(tmp_path: Path, fault: str) 
         assert not configuration.exists()
 
 
+def _assert_process_gone(pid: int) -> None:
+    if sys.platform == "win32":
+        import ctypes
+
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel32.OpenProcess.argtypes = [
+            ctypes.c_uint32,
+            ctypes.c_int,
+            ctypes.c_uint32,
+        ]
+        kernel32.OpenProcess.restype = ctypes.c_void_p
+        kernel32.WaitForSingleObject.argtypes = [ctypes.c_void_p, ctypes.c_uint32]
+        kernel32.WaitForSingleObject.restype = ctypes.c_uint32
+        kernel32.CloseHandle.argtypes = [ctypes.c_void_p]
+        kernel32.CloseHandle.restype = ctypes.c_int
+        handle = kernel32.OpenProcess(0x00100000, 0, pid)
+        if not handle:
+            return
+        try:
+            assert kernel32.WaitForSingleObject(handle, 2000) == 0
+        finally:
+            kernel32.CloseHandle(handle)
+    else:
+        with pytest.raises(ProcessLookupError):
+            os.kill(pid, 0)
+
+
 def fake_helper(path: Path, body: str) -> Path:
     """An explicitly measured synthetic helper for transport/custody faults only."""
+    if sys.platform == "win32":
+        from skulk_capability_sdk.storage import secure_directory
+
+        venv_dir = path.with_suffix(".helper")
+        scripts_dir = venv_dir / "Scripts"
+        pkg_dir = venv_dir / "Lib/site-packages/skulk_capability_sdk"
+        secure_directory(scripts_dir)
+        secure_directory(pkg_dir)
+        cfg_source = Path(sys.prefix) / "pyvenv.cfg"
+        cfg_bytes = (
+            cfg_source.read_bytes()
+            if cfg_source.is_file()
+            else (
+                f"home = {Path(sys.executable).parent}\n"
+                "include-system-site-packages = false\n"
+            ).encode()
+        )
+        atomic_private(venv_dir / "pyvenv.cfg", cfg_bytes)
+        exe = scripts_dir / "python.exe"
+        atomic_private(exe, Path(sys.executable).read_bytes(), executable=True)
+        atomic_private(pkg_dir / "__init__.py", b"")
+        atomic_private(
+            pkg_dir / "_credential_bridge.py",
+            ("import sys,json,os,time\n" + body).encode(),
+        )
+        return exe
     script = path.with_suffix(".py")
     script.write_text("import sys,json,os,time\n" + body)
     # Shebangs cannot represent an interpreter path containing spaces. exec
@@ -227,7 +337,7 @@ def hello() -> str:
     """Use the actual source cohort, not a bypass in the Node reader."""
     value = {
         "protocol": 1,
-        "sdk_version": "1.0.2",
+        "sdk_version": importlib.metadata.version("skulk-capability-sdk"),
         "reader_sha256": reader_identity(),
     }
     return "print(" + repr(json.dumps(value)) + ",flush=True)\n"
@@ -282,14 +392,14 @@ async def test_node_cancel_reaps_reader_and_preserves_health(tmp_path: Path) -> 
         assert pidfile.exists()
         pid = int(pidfile.read_text())
         assert app.process is not None
-        assert os.getpgid(pid) == os.getpgid(app.process.pid)
+        if sys.platform != "win32":
+            assert os.getpgid(pid) == os.getpgid(app.process.pid)
         await peer.health()
         await peer.send("cancel", call_id="call-1")
         await peer.send("cancel", call_id="call-1")
         frame, body = await peer.receive()
         assert frame["error"] == "cancelled" and body == b""
-        with pytest.raises(ProcessLookupError):
-            os.kill(pid, 0)
+        _assert_process_gone(pid)
         await peer.health()
 
 
@@ -327,8 +437,7 @@ app.unary('example',async ()=>{
         frame, _ = await peer.receive()
         assert frame["error"] is None
         pid = int(pidfile.read_text())
-    with pytest.raises(ProcessLookupError):
-        os.kill(pid, 0)
+    _assert_process_gone(pid)
 
 
 @pytest.mark.parametrize(
@@ -373,8 +482,7 @@ async def test_node_bad_helper_reply_is_sanitized_and_reaped(
         frame, body = await peer.receive()
         assert frame["error"] is None and json.loads(body) == {"unavailable": True}
         assert pidfile.exists()
-        with pytest.raises(ProcessLookupError):
-            os.kill(int(pidfile.read_text()), 0)
+        _assert_process_gone(int(pidfile.read_text()))
         await peer.health()
 
 
@@ -424,5 +532,4 @@ async def test_node_helper_timeout_reaps_while_control_health_continues(
             stop.set()
             await task
         assert health >= 2 and pidfile.exists()
-        with pytest.raises(ProcessLookupError):
-            os.kill(int(pidfile.read_text()), 0)
+        _assert_process_gone(int(pidfile.read_text()))

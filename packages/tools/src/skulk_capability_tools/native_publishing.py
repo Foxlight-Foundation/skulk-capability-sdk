@@ -35,6 +35,7 @@ _SCHEMA: TypeAdapter[dict[str, JsonValue] | bool | None] = TypeAdapter(
     dict[str, JsonValue] | bool | None
 )
 _COHORTS = {
+    "0.7.2": "44ff1cbe253e1d7287d09b249736d5b9e857ff46595ea296a7384192338afeac",
     "0.7.1": "7039e908ee9c337809e5047c20e68a75e0fd34f3634e370aad0d4ba30cbe147c",
     "0.7.0": "78edbcc881f26458328af87246379531a9e547f6719be0d328b3a1ce087d991d",
     "0.7.0rc7": "d0b616e5b73111904cbfbc071ce2ad7f0b111624ba02ed5e7649ce6a8ec02de3",
@@ -202,7 +203,7 @@ class NativeProfiles(Contract):
     """Exact public native cohort selection, distinct from author and host authority."""
 
     version: Literal[
-        "0.7.0rc3", "0.7.0rc4", "0.7.0rc5", "0.7.0rc7", "0.7.0", "0.7.1"
+        "0.7.0rc3", "0.7.0rc4", "0.7.0rc5", "0.7.0rc7", "0.7.0", "0.7.1", "0.7.2"
     ] = Field(description="Selected binary version.")
     source_commit: str = Field(
         pattern=r"^[a-f0-9]{40}$", description="Public native source identity."
@@ -249,7 +250,7 @@ class NativeProfiles(Contract):
             "skulk.calls/2": kernel.calls_v2_profile_digest(),
             "skulk.transport/2": kernel.transport_v2_profile_digest(),
         }
-        if version in {"0.7.0rc7", "0.7.0", "0.7.1"}:
+        if version in {"0.7.0rc7", "0.7.0", "0.7.1", "0.7.2"}:
             observed["skulk.discovery/1"] = kernel.discovery_profile_digest()
         expected = {
             _TEXT.validate_python(item["profile"], strict=True): item["profile_digest"]

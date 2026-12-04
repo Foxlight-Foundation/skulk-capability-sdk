@@ -11,6 +11,7 @@ from urllib.request import urlopen
 from skulk_capability_tools.node_runtime import build_node_runtime
 
 from skulk_capability_sdk.node_runtime import node_platform, node_source, select_node
+from skulk_capability_sdk.storage import secure_directory
 
 
 def main() -> None:
@@ -20,7 +21,9 @@ def main() -> None:
     parser.add_argument("--archive", type=Path)
     options = parser.parse_args()
     output: Path = options.output
-    output.mkdir(parents=True, exist_ok=False)
+    if output.exists():
+        raise FileExistsError(f"Output directory already exists: {output}")
+    secure_directory(output)
     source = node_source(node_platform())
     archive: Path = options.archive or output / source.archive_name
     if options.archive is None:
@@ -38,6 +41,8 @@ def main() -> None:
             "uv",
             "pip",
             "install",
+            "--link-mode",
+            "copy",
             "--python",
             sys.executable,
             "--no-deps",

@@ -7,7 +7,9 @@ This is a public language bridge, not an owner, installer or caller grant.
 import argparse
 import hashlib
 import os
+import secrets
 import stat
+import subprocess
 import sys
 import tempfile
 import zipfile
@@ -132,7 +134,12 @@ def verify_application(application: NodeApplication, runtime: Path) -> Path:
     No ancestor package search or mutable discovery selects these files. The
     separate signed installer remains responsible for the complete runtime.
     """
-    root = runtime / "lib/python3.13/site-packages" / application.namespace
+    site = (
+        "Lib/site-packages"
+        if sys.platform == "win32"
+        else "lib/python3.13/site-packages"
+    )
+    root = runtime / site / application.namespace
     return verify_application_assets(application, root)
 
 
@@ -145,7 +152,14 @@ def verify_application_assets(application: NodeApplication, root: Path) -> Path:
     if not root.is_absolute():
         raise Denied("Node application assets require an absolute directory")
     if sys.platform == "win32":
-        raise Denied("Node application runtime has no supported platform")
+        from . import _windows_platform
+
+        try:
+            root_trusted = _windows_platform.is_existing_trusted_directory(root)
+        except OSError as error:
+            raise Denied("Node application directory has unsafe custody") from error
+        if not root_trusted:
+            raise Denied("Node application directory has unsafe custody")
     expected = {item.path: item for item in application.files}
     seen: set[str] = set()
     folders = 0
@@ -154,20 +168,41 @@ def verify_application_assets(application: NodeApplication, root: Path) -> Path:
         if folders > 2 * MAX_APPLICATION_FILES:
             raise Denied("Node application directory inventory exceeds its bound")
         folder = Path(parent)
-        info = folder.lstat()
-        if (
-            not stat.S_ISDIR(info.st_mode)
-            or info.st_uid not in {0, os.geteuid()}
-            or info.st_mode & 0o022
-        ):
-            raise Denied("Node application directory has unsafe custody")
+        if sys.platform == "win32":
+            from . import _windows_platform
+
+            try:
+                trusted = _windows_platform.is_existing_trusted_directory(folder)
+            except OSError as error:
+                raise Denied("Node application directory has unsafe custody") from error
+            if not trusted:
+                raise Denied("Node application directory has unsafe custody")
+        else:
+            info = folder.lstat()
+            if (
+                not stat.S_ISDIR(info.st_mode)
+                or info.st_uid not in {0, os.geteuid()}
+                or info.st_mode & 0o022
+            ):
+                raise Denied("Node application directory has unsafe custody")
         for name in directories:
-            if (folder / name).is_symlink():
+            candidate = folder / name
+            if candidate.is_symlink():
+                raise Denied("Node application contains a directory link")
+            if sys.platform == "win32" and (
+                candidate.lstat().st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT
+            ):
                 raise Denied("Node application contains a directory link")
         for name in names:
             path = folder / name
             if generated_asset(name):
-                if not stat.S_ISREG(path.lstat().st_mode):
+                item_stat = path.lstat()
+                if not stat.S_ISREG(item_stat.st_mode) or (
+                    sys.platform == "win32"
+                    and (
+                        item_stat.st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT
+                    )
+                ):
                     raise Denied("Node application bookkeeping is not a regular file")
                 continue
             relative = path.relative_to(root).as_posix()
@@ -176,9 +211,13 @@ def verify_application_assets(application: NodeApplication, root: Path) -> Path:
                 raise Denied("Node application contains an undeclared file")
             if len(seen) >= MAX_APPLICATION_FILES:
                 raise Denied("Node application file inventory exceeds its bound")
+            item_stat = path.lstat()
             if (
-                path.lstat().st_size != selected.size
-                or bool(path.lstat().st_mode & 0o111) != selected.executable
+                item_stat.st_size != selected.size
+                or (
+                    sys.platform != "win32"
+                    and bool(item_stat.st_mode & 0o111) != selected.executable
+                )
                 or measured_file(path, maximum=MAX_ASSET_BYTES) != selected.sha256
             ):
                 raise Denied("Node application file differs from its declaration")
@@ -243,6 +282,75 @@ def _launch(application: NodeApplication, root: Path, configuration_fd: int) -> 
     selection = _Selection(
         entry=str(root / entry.path), entrySha256=entry.sha256, credentialHelper=helper
     )
+    if sys.platform == "win32":
+        import msvcrt
+
+        from . import _windows_platform
+
+        if not _windows_platform.is_descriptor_owner_only(configuration_fd):
+            raise Denied("Application startup requires a private regular descriptor")
+        stage_dir = (
+            Path(tempfile.gettempdir()) / f"skulk-node-sel-{secrets.token_hex(12)}"
+        )
+        _windows_platform.secure_directory(stage_dir)
+        stage_file = stage_dir / "selection.json"
+        sel_fd = _windows_platform.open_private_file(
+            stage_file, create=True, exclusive=True, write=True
+        )
+        child: subprocess.Popen[bytes] | None = None
+        try:
+            payload = canonical(selection)
+            written = os.write(sel_fd, payload)
+            if written != len(payload):
+                raise Denied("Failed to stage Node selection metadata")
+            os.lseek(sel_fd, 0, os.SEEK_SET)
+            os.set_inheritable(sel_fd, True)
+            sel_handle = msvcrt.get_osfhandle(sel_fd)
+            system_root = os.environ.get("SystemRoot") or os.environ.get(
+                "SYSTEMROOT", r"C:\Windows"
+            )
+            temporary = tempfile.gettempdir()
+            win_env = {
+                "SystemRoot": system_root,
+                "PATH": str(Path(system_root) / "System32"),
+                "TEMP": temporary,
+                "TMP": temporary,
+                "USERPROFILE": os.environ.get("USERPROFILE", temporary),
+            }
+            startupinfo = subprocess.STARTUPINFO(
+                lpAttributeList={"handle_list": [sel_handle]}
+            )
+            child = subprocess.Popen(
+                [
+                    str(selected.executable),
+                    str(root / NODE_LAUNCHER),
+                    "0",
+                    f"win32-handle:{sel_handle}",
+                ],
+                stdin=configuration_fd,
+                startupinfo=startupinfo,
+                close_fds=True,
+                env=win_env,
+            )
+        finally:
+            os.close(sel_fd)
+            try:
+                stage_file.unlink(missing_ok=True)
+                stage_dir.rmdir()
+            except OSError:
+                pass
+            if configuration_fd != 0:
+                try:
+                    os.close(configuration_fd)
+                except OSError:
+                    pass
+        try:
+            code = child.wait()
+        finally:
+            if child.poll() is None:
+                child.kill()
+                child.wait()
+        raise SystemExit(code - (1 << 32) if code >= 1 << 31 else code)
     with tempfile.TemporaryFile() as descriptor:
         descriptor.write(canonical(selection))
         descriptor.flush()

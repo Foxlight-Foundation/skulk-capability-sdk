@@ -100,6 +100,15 @@ type Stream = Awaited<ReturnType<typeof native.openTransportV2Stream>>;
 const key = (id: string, version: string | null): string => JSON.stringify([id, version]);
 
 function readStartup(descriptor: number): string {
+  if (process.platform === 'win32') {
+    if (descriptor !== 0) {
+      closeSync(descriptor);
+      throw new TypeError('Application startup requires a private regular descriptor');
+    }
+    try {
+      return utf8(native.readPrivateStdin(262144));
+    } finally { closeSync(0); }
+  }
   try {
     const metadata = fstatSync(descriptor);
     if (!metadata.isFile() || metadata.uid !== process.geteuid?.() || (metadata.mode & 0o077) !== 0) {

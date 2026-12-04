@@ -1,4 +1,4 @@
-import {constants, closeSync, fstatSync, fsyncSync, lstatSync, mkdirSync, openSync, readSync, renameSync, unlinkSync, writeFileSync} from 'node:fs';
+import {lstatSync} from 'node:fs';
 import {randomUUID} from 'node:crypto';
 import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
@@ -19,50 +19,12 @@ type SqlRow = ReturnType<ReturnType<DatabaseSync['prepare']>['get']>;
 
 function missing(error: unknown): boolean { return error instanceof Error && 'code' in error && error.code === 'ENOENT'; }
 function exists(path: string): boolean { try { lstatSync(path); return true; } catch (error) { if (missing(error)) return false; throw error; } }
-function directory(path: string): void {
-  mkdirSync(path, {recursive: true, mode: 0o700});
-  const info = lstatSync(path);
-  if (!info.isDirectory() || info.uid !== process.geteuid?.() || (info.mode & 0o077) !== 0) throw new TypeError('Job directory must be private');
-}
-function privateDescriptor(path: string, maximum: number): number {
-  const descriptor = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
-  try {
-    const info = fstatSync(descriptor);
-    if (!info.isFile() || info.uid !== process.geteuid?.() || (info.mode & 0o077) !== 0 || info.size > maximum) {
-      throw new TypeError('Job file must be private and bounded');
-    }
-    return descriptor;
-  } catch (error) { closeSync(descriptor); throw error; }
-}
-function validateFile(path: string): void { const descriptor = privateDescriptor(path, MAX_DATABASE_BYTES); closeSync(descriptor); }
-function readMarker(path: string): Buffer {
-  const descriptor = privateDescriptor(path, 65536);
-  try {
-    // Keep the read bounded even if another same-user process grows the file
-    // after fstat; ownership fencing does not make arbitrary writers trusted.
-    const bytes = Buffer.alloc(65537); let offset = 0;
-    while (offset < bytes.length) {
-      const count = readSync(descriptor, bytes, offset, bytes.length - offset, null);
-      if (count === 0) break;
-      offset += count;
-    }
-    if (offset > 65536) throw new TypeError('Job marker exceeds its bound');
-    return bytes.subarray(0, offset);
-  } finally { closeSync(descriptor); }
-}
-function createFile(path: string): void {
-  try { const descriptor = openSync(path, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, 0o600); closeSync(descriptor); }
-  catch (error) { if (!(error instanceof Error && 'code' in error && error.code === 'EEXIST')) throw error; validateFile(path); }
-}
+function directory(path: string): void { native.ensurePrivateDirectory(path); }
+function validateFile(path: string): void { native.validatePrivateFile(path, MAX_DATABASE_BYTES); }
+function readMarker(path: string): Buffer { return native.readPrivateFile(path, 65536); }
+function createFile(path: string): void { native.ensurePrivateFile(path); }
 function atomicMarker(root: string, path: string, bytes: Buffer): void {
-  const temporary = join(root, '.stage-' + randomUUID());
-  const descriptor = openSync(temporary, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, 0o600);
-  try {
-    try { writeFileSync(descriptor, bytes); fsyncSync(descriptor); } finally { closeSync(descriptor); }
-    renameSync(temporary, path);
-    const parent = openSync(root, constants.O_RDONLY | constants.O_DIRECTORY);
-    try { fsyncSync(parent); } finally { closeSync(parent); }
-  } finally { try { unlinkSync(temporary); } catch (error) { if (!missing(error)) throw error; } }
+  native.writePrivateFileAtomic(root, path, '.stage-' + randomUUID(), bytes);
 }
 function readonly(path: string, work: (database: DatabaseSync) => void): void {
   validateFile(path);

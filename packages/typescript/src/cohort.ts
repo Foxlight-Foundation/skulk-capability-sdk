@@ -3,7 +3,7 @@ export const cohort = {
   "linux-arm64": {
     "dependency": "@foxlight/skulk-kernel-linux-arm64",
     "files": {
-      "dist/kernel.node": "d725709fc35dec7eb523efb4d6acae62bbbec41cb7a36bd5f8cce8db757604c4",
+      "dist/kernel.node": "ad9225653cb8c64b41ad7b5e8d5f87e20f40546b592c1d97480d0918e1590d84",
       "dist/codec.js": "9b1930fadfcf7d5ff4deecff26e10427e3d777aad862ea0610aec1b48c179523",
       "dist/loader.cjs": "21ff4154482172c498b8fec3eaff43218d996b1a34cff1f6e79c39eb0171a5dc"
     }
@@ -11,7 +11,7 @@ export const cohort = {
   "linux-x64": {
     "dependency": "@foxlight/skulk-kernel-linux-x64",
     "files": {
-      "dist/kernel.node": "4b586d0b47634211d59074716e00699a03a6d3579a4ed445ba7c9e02f93aea75",
+      "dist/kernel.node": "8cee1532e52d4d216c69ab921ab01f4e0c92eb7119067901f4eb227ba4a9ed18",
       "dist/codec.js": "9b1930fadfcf7d5ff4deecff26e10427e3d777aad862ea0610aec1b48c179523",
       "dist/loader.cjs": "21ff4154482172c498b8fec3eaff43218d996b1a34cff1f6e79c39eb0171a5dc"
     }
@@ -19,7 +19,15 @@ export const cohort = {
   "macos-arm64": {
     "dependency": "@foxlight/skulk-kernel-macos-arm64",
     "files": {
-      "dist/kernel.node": "2d476fe4a40b26783c51b814eb5a2da07860f052326a45bb104d00c186810777",
+      "dist/kernel.node": "5313effa53f5ded9fa0dc8c2d000795831078290ddb6644441378ce013d8b14f",
+      "dist/codec.js": "9b1930fadfcf7d5ff4deecff26e10427e3d777aad862ea0610aec1b48c179523",
+      "dist/loader.cjs": "21ff4154482172c498b8fec3eaff43218d996b1a34cff1f6e79c39eb0171a5dc"
+    }
+  },
+  "windows-x64": {
+    "dependency": "@foxlight/skulk-kernel-windows-x64",
+    "files": {
+      "dist/kernel.node": "07f7097be7aab67ccf8c9f05f56ed31ccd74f657dbbff285b1575eb377bda645",
       "dist/codec.js": "9b1930fadfcf7d5ff4deecff26e10427e3d777aad862ea0610aec1b48c179523",
       "dist/loader.cjs": "21ff4154482172c498b8fec3eaff43218d996b1a34cff1f6e79c39eb0171a5dc"
     }

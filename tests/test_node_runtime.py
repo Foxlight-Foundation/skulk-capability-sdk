@@ -37,7 +37,8 @@ def application() -> NodeApplication:
 
 
 @pytest.mark.parametrize(
-    "family", ["macos-arm64", "linux-glibc-x86_64", "linux-glibc-aarch64"]
+    "family",
+    ["macos-arm64", "linux-glibc-x86_64", "linux-glibc-aarch64", "windows-x86_64"],
 )
 def test_node_sources_pin_complete_official_input_identities(
     family: NodePlatform,
@@ -48,7 +49,7 @@ def test_node_sources_pin_complete_official_input_identities(
     assert source.url == (
         "https://nodejs.org/download/release/v22.23.5/" + source.archive_name
     )
-    assert source.binary_size > 100 * 1024 * 1024
+    assert source.binary_size > 80 * 1024 * 1024
     assert source.license_size > 100000
 
 

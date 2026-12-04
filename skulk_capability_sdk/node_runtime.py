@@ -19,9 +19,14 @@ from pydantic import Field
 
 from .contracts import Contract, Denied, canonical
 
-type NodePlatform = Literal["macos-arm64", "linux-glibc-x86_64", "linux-glibc-aarch64"]
+type NodePlatform = Literal[
+    "macos-arm64",
+    "linux-glibc-x86_64",
+    "linux-glibc-aarch64",
+    "windows-x86_64",
+]
 NODE_VERSION = "22.23.5"
-_COHORT_SHA256 = "cd795056c6c1752e3687b4d03960deb46db8b93e75fd7586280eafd299ea57b2"
+_COHORT_SHA256 = "1a7eabeb73b90b36c81d2459e7813f290e50adabd48e437a8aae18b6f97034ae"
 _MAX_BINARY = 128 * 1024 * 1024
 
 
@@ -45,7 +50,7 @@ class NodeSource(Contract):
 class _Cohort(Contract):
     format: Literal[1]
     version: Literal["22.23.5"]
-    sources: tuple[NodeSource, ...] = Field(min_length=3, max_length=3)
+    sources: tuple[NodeSource, ...] = Field(min_length=4, max_length=4)
 
 
 @final
@@ -71,6 +76,8 @@ def node_platform() -> NodePlatform:
     machine = platform.machine().lower()
     if sys.platform == "darwin" and machine in {"arm64", "aarch64"}:
         return "macos-arm64"
+    if sys.platform == "win32" and machine in {"amd64", "x86_64"}:
+        return "windows-x86_64"
     if sys.platform == "linux" and platform.libc_ver()[0] == "glibc":
         if machine in {"x86_64", "amd64"}:
             return "linux-glibc-x86_64"
@@ -189,19 +196,31 @@ def select_node(runtime: Path) -> SelectedNode:
     """
     if not runtime.is_absolute():
         raise Denied("Node selection requires an absolute runtime directory")
-    if sys.platform == "win32":
-        raise Denied("Node runtime has no supported platform")
     source = node_source(node_platform())
-    site = runtime / "lib/python3.13/site-packages"
+    site = runtime / (
+        "Lib/site-packages"
+        if sys.platform == "win32"
+        else "lib/python3.13/site-packages"
+    )
     root = site / "_skulk_node_runtime"
     for directory in (runtime, site, root, root / "bin"):
-        info = directory.lstat()
-        if (
-            not stat.S_ISDIR(info.st_mode)
-            or info.st_uid not in {0, os.geteuid()}
-            or info.st_mode & 0o022
-        ):
-            raise Denied("Selected Node directory has unsafe custody")
+        if sys.platform == "win32":
+            from . import _windows_platform
+
+            try:
+                trusted = _windows_platform.is_existing_trusted_directory(directory)
+            except OSError as error:
+                raise Denied("Selected Node directory has unsafe custody") from error
+            if not trusted:
+                raise Denied("Selected Node directory has unsafe custody")
+        else:
+            info = directory.lstat()
+            if (
+                not stat.S_ISDIR(info.st_mode)
+                or info.st_uid not in {0, os.geteuid()}
+                or info.st_mode & 0o022
+            ):
+                raise Denied("Selected Node directory has unsafe custody")
     expected = node_metadata(source)
     metadata = root / "runtime.json"
     if measured_file(metadata, maximum=65536) != hashlib.sha256(expected).hexdigest():
@@ -210,7 +229,7 @@ def select_node(runtime: Path) -> SelectedNode:
     # bind the binary and complete upstream license to this reviewed cohort.
     if measured_file(root / "LICENSE", maximum=1024 * 1024) != source.license_sha256:
         raise Denied("Selected Node license differs from its cohort")
-    executable = root / "bin/node"
+    executable = root / ("bin/node.exe" if sys.platform == "win32" else "bin/node")
     if (
         measured_file(executable, maximum=_MAX_BINARY, executable=True)
         != source.binary_sha256

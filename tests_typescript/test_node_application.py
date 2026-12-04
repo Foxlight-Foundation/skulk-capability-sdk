@@ -5,6 +5,7 @@ import json
 import os
 import shutil
 import signal
+import sys
 from pathlib import Path
 from typing import Literal
 
@@ -43,16 +44,41 @@ class NodeApplication:
         assert node is not None
 
         async def spawn() -> None:
-            self.process = await asyncio.create_subprocess_exec(
-                node,
-                str(self.script),
-                str(configuration_descriptor),
-                pass_fds=(configuration_descriptor,),
-                start_new_session=True,
-                stdout=asyncio.subprocess.DEVNULL,
-                stderr=asyncio.subprocess.PIPE,
-                env={"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8"},
-            )
+            if sys.platform == "win32":
+                system_root = os.environ.get("SystemRoot") or os.environ.get(
+                    "SYSTEMROOT", r"C:\Windows"
+                )
+                temp_dir = (
+                    os.environ.get("TEMP")
+                    or os.environ.get("TMP")
+                    or str(self.script.parent)
+                )
+                self.process = await asyncio.create_subprocess_exec(
+                    node,
+                    str(self.script),
+                    "0",
+                    stdin=configuration_descriptor,
+                    stdout=asyncio.subprocess.DEVNULL,
+                    stderr=asyncio.subprocess.PIPE,
+                    env={
+                        "SystemRoot": system_root,
+                        "PATH": str(Path(system_root) / "System32"),
+                        "TEMP": temp_dir,
+                        "TMP": temp_dir,
+                        "USERPROFILE": os.environ.get("USERPROFILE", temp_dir),
+                    },
+                )
+            else:
+                self.process = await asyncio.create_subprocess_exec(
+                    node,
+                    str(self.script),
+                    str(configuration_descriptor),
+                    pass_fds=(configuration_descriptor,),
+                    start_new_session=True,
+                    stdout=asyncio.subprocess.DEVNULL,
+                    stderr=asyncio.subprocess.PIPE,
+                    env={"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8"},
+                )
 
         acquisition = asyncio.create_task(spawn())
         try:
@@ -65,12 +91,15 @@ class NodeApplication:
             os.close(configuration_descriptor)
             if self.process is not None:
                 if self.process.returncode is None:
-                    try:
-                        os.killpg(self.process.pid, signal.SIGKILL)
-                    except ProcessLookupError:
-                        pass
+                    if sys.platform == "win32":
+                        self.process.kill()
+                    else:
+                        try:
+                            os.killpg(self.process.pid, signal.SIGKILL)
+                        except ProcessLookupError:
+                            pass
                     await self.process.wait()
-                else:
+                elif sys.platform != "win32":
                     try:
                         os.killpg(self.process.pid, 0)
                     except ProcessLookupError:

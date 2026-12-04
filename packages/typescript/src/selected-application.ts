@@ -1,6 +1,4 @@
-import {createHash} from 'node:crypto';
-import {constants, closeSync, fstatSync, readSync} from 'node:fs';
-import {open} from 'node:fs/promises';
+import {closeSync, fstatSync, readSync} from 'node:fs';
 import {isAbsolute} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {CapabilityApp} from './application.js';
@@ -22,13 +20,18 @@ const schema = new native.PortableSchema(utf8(encodeJson({type:'object',addition
     }},
   }})));
 
-function selection(descriptor: number): string {
+function selection(runtimeRef: number | string): string {
+  if (typeof runtimeRef === 'string') {
+    const raw = utf8(native.consumePrivateSelectionHandle(runtimeRef, 16384));
+    if (!schema.matches(raw)) throw new Error('Selected application metadata differs');
+    return raw;
+  }
   try {
-    const info = fstatSync(descriptor);
+    const info = fstatSync(runtimeRef);
     if (!info.isFile() || info.uid !== process.geteuid?.() || (info.mode & 0o077) !== 0) throw new Error('Selected application requires a private regular descriptor');
     const bytes = Buffer.alloc(16385); let offset = 0;
     while (offset < bytes.length) {
-      const count = readSync(descriptor, bytes, offset, bytes.length-offset, null);
+      const count = readSync(runtimeRef, bytes, offset, bytes.length-offset, null);
       if (count === 0) break;
       offset += count;
     }
@@ -36,31 +39,20 @@ function selection(descriptor: number): string {
     const raw = utf8(bytes.subarray(0,offset));
     if (!schema.matches(raw)) throw new Error('Selected application metadata differs');
     return raw;
-  } finally { closeSync(descriptor); }
+  } finally { closeSync(runtimeRef); }
 }
 
 /** Run a factory only after private runtime selection and exact entry measurement.
  * The Python bootstrap verifies the complete asset tree first. This last check
  * binds the imported entry again, without interpreting managed startup in Python.
  */
-export async function serveSelectedApplication(configurationDescriptor: number, runtimeDescriptor: number): Promise<void> {
+export async function serveSelectedApplication(configurationDescriptor: number, runtimeRef: number | string): Promise<void> {
   let consumed = false;
   try {
-    const value = object(parseJson(selection(runtimeDescriptor))), entry = text(value.entry), helper = object(value.credentialHelper);
+    const value = object(parseJson(selection(runtimeRef))), entry = text(value.entry), helper = object(value.credentialHelper);
     if (!isAbsolute(entry) || !isAbsolute(text(helper.executable))) throw new Error('Selected application requires absolute runtime paths');
-    const file = await open(entry, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
-    try {
-      const info = await file.stat();
-      if (!info.isFile() || ![0,process.geteuid?.()].includes(info.uid) || (info.mode & 0o022) !== 0 || info.size > 64*1024*1024) throw new Error('Selected application entry has unsafe custody');
-      const hash = createHash('sha256'); let size = 0;
-      for await (const bytes of file.createReadStream({autoClose:false})) {
-        if (!Buffer.isBuffer(bytes)) throw new Error('Selected application entry requires bytes');
-        size += bytes.length;
-        if (size > 64*1024*1024) throw new Error('Selected application entry exceeds its bound');
-        hash.update(bytes);
-      }
-      if (size !== info.size || hash.digest('hex') !== value.entrySha256) throw new Error('Selected application entry differs');
-    } finally { await file.close(); }
+    const entryDigest = await native.measureTrustedFile(entry, 64 * 1024 * 1024, false);
+    if (entryDigest !== value.entrySha256) throw new Error('Selected application entry differs');
     const module: unknown = await import(pathToFileURL(entry).href);
     if (typeof module !== 'object' || module === null || !('default' in module) || typeof module.default !== 'function') throw new Error('Selected application must export a factory');
     const factory = module.default as ApplicationFactory;

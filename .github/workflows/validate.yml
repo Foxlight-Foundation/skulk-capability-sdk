@@ -39,8 +39,8 @@ jobs:
       - run: npm run check --prefix packages/typescript
       - run: npm test --prefix packages/typescript
       - run: mkdir -p .runtime/node-installed && npm pack ./packages/typescript --pack-destination .runtime --json > .runtime/npm-pack.json
-      - run: uv run --no-sync python tools/check_typescript_export.py .runtime/foxlight-skulk-capability-sdk-1.0.2.tgz
-      - run: npm install --ignore-scripts --omit=dev --prefix .runtime/node-installed ./.runtime/foxlight-skulk-capability-sdk-1.0.2.tgz
+      - run: uv run --no-sync python tools/check_typescript_export.py .runtime/foxlight-skulk-capability-sdk-1.0.3.tgz
+      - run: npm install --ignore-scripts --omit=dev --prefix .runtime/node-installed ./.runtime/foxlight-skulk-capability-sdk-1.0.3.tgz
       - name: Compile a clean author against the installed declarations
         run: |
           cp packages/typescript/tests/consumer.ts .runtime/node-installed/consumer.mts
@@ -59,7 +59,7 @@ jobs:
             uv run --no-sync pytest tests_packaged --junitxml=.runtime/selected-node/tests.xml
       - name: Create, compile and run a clean native TypeScript author
         run: |
-          SKULK_TYPESCRIPT_PACKAGE="$PWD/.runtime/foxlight-skulk-capability-sdk-1.0.2.tgz" \
+          SKULK_TYPESCRIPT_PACKAGE="$PWD/.runtime/foxlight-skulk-capability-sdk-1.0.3.tgz" \
             uv run --no-sync pytest tests_authoring/test_node_author.py --junitxml=.runtime/author-node.xml
       - run: git diff --exit-code
       - run: uv run --no-sync python tools/record_typescript_qualification.py
@@ -68,7 +68,7 @@ jobs:
         with:
           name: typescript-sdk-${{ matrix.runner }}
           path: |
-            .runtime/foxlight-skulk-capability-sdk-1.0.2.tgz
+            .runtime/foxlight-skulk-capability-sdk-1.0.3.tgz
             .runtime/npm-pack.json
             .runtime/typescript.xml
             .runtime/author-node.xml
@@ -117,6 +117,66 @@ jobs:
             .runtime/author-python.xml
             .runtime/native-app-source.json
           include-hidden-files: true
+  typescript-windows:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: '0.8.22'
+          python-version: '3.13'
+      - run: uv sync --frozen --managed-python --all-packages --no-editable --group native-runtime --reinstall-package skulk-capability-sdk --reinstall-package skulk-capability-tools
+      - run: npm ci --ignore-scripts --prefix packages/typescript
+      - run: npm run build --prefix packages/typescript
+      - run: npm run check --prefix packages/typescript
+      - run: npm test --prefix packages/typescript
+      - run: |
+          New-Item -ItemType Directory -Force -Path .runtime/node-installed | Out-Null
+          $packJson = npm pack ./packages/typescript --pack-destination .runtime --json
+          Set-Content -Path .runtime/npm-pack.json -Value $packJson -Encoding utf8NoBOM
+      - run: uv run --no-sync python tools/check_typescript_export.py .runtime/foxlight-skulk-capability-sdk-1.0.3.tgz
+      - run: npm install --ignore-scripts --omit=dev --prefix .runtime/node-installed ./.runtime/foxlight-skulk-capability-sdk-1.0.3.tgz
+      - name: Compile a clean author against the installed declarations
+        run: |
+          Copy-Item packages/typescript/tests/consumer.ts .runtime/node-installed/consumer.mts
+          Push-Location .runtime/node-installed
+          try {
+            node ../../packages/typescript/node_modules/typescript/bin/tsc --noEmit --strict --target ES2022 --lib ES2024 --module NodeNext --moduleResolution NodeNext consumer.mts
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          } finally {
+            Pop-Location
+          }
+      - name: Qualify the independently installed public package
+        run: |
+          $env:SKULK_TYPESCRIPT_ENTRY = "$PWD\.runtime\node-installed\node_modules\@foxlight\skulk-capability-sdk\dist\index.js"
+          uv run --no-sync pytest tests_typescript --junitxml=.runtime/typescript.xml
+      - name: Prepare the explicitly selected Node runtime without a compiler
+        run: uv run --no-sync python tools/prepare_node_qualification.py --output .runtime/selected-node
+      - name: Qualify installed Node asset wheels and the Python bootstrap
+        run: |
+          $env:SKULK_TYPESCRIPT_ENTRY = "$PWD\.runtime\node-installed\node_modules\@foxlight\skulk-capability-sdk\dist\index.js"
+          $env:SKULK_NODE_QUALIFICATION_OUTPUT = "$PWD\.runtime\selected-node\application"
+          uv run --no-sync pytest tests_packaged --junitxml=.runtime/selected-node/tests.xml
+      - run: git diff --exit-code
+      - run: uv run --no-sync python tools/record_typescript_qualification.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: typescript-sdk-windows-2025
+          path: |
+            .runtime/foxlight-skulk-capability-sdk-1.0.3.tgz
+            .runtime/npm-pack.json
+            .runtime/typescript.xml
+            .runtime/typescript-source.json
+            .runtime/selected-node/selection.json
+            .runtime/selected-node/tests.xml
+            .runtime/selected-node/wheels/*.whl
+            .runtime/selected-node/application/*
+          include-hidden-files: true
   python-windows:
     runs-on: windows-2025
     timeout-minutes: 15
@@ -129,7 +189,7 @@ jobs:
         with:
           version: '0.8.22'
           python-version: '3.13'
-      - run: uv sync --frozen --all-packages --no-editable --reinstall-package skulk-capability-sdk --reinstall-package skulk-capability-tools
+      - run: uv sync --frozen --all-packages --no-editable --group native-runtime --reinstall-package skulk-capability-sdk --reinstall-package skulk-capability-tools
       - run: uv run --no-sync basedpyright --pythonpath .venv/Scripts/python.exe skulk_capability_sdk tests tools packages/tools/src/skulk_capability_tools/wheelhouse.py packages/tools/src/skulk_capability_tools/runtime_release.py packages/tools/src/skulk_capability_tools/releases.py packages/tools/src/skulk_capability_tools/catalog.py packages/tools/src/skulk_capability_tools/native_catalog.py packages/tools/src/skulk_capability_tools/native_feed.py packages/tools/src/skulk_capability_tools/native_publishing.py packages/tools/src/skulk_capability_tools/native_runtime_recipe.py packages/tools/src/skulk_capability_tools/assemble_feed.py packages/tools/src/skulk_capability_tools/build_catalog.py packages/tools/src/skulk_capability_tools/build_release.py packages/tools/src/skulk_capability_tools/packaging.py packages/tools/src/skulk_capability_tools/inspection.py packages/tools/src/skulk_capability_tools/cli.py packages/tools/src/skulk_capability_tools/node_application.py packages/tools/src/skulk_capability_tools/node_runtime.py packages/tools/src/skulk_capability_tools/publish.py packages/tools/src/skulk_capability_tools/project.py packages/tools/src/skulk_capability_tools/starter.py packages/tools/src/skulk_capability_tools/runtime.py packages/tools/src/skulk_capability_tools/describe.py packages/tools/src/skulk_capability_tools/publication_admission.py packages/tools/src/skulk_capability_tools/publication_records.py packages/tools/src/skulk_capability_tools/release_runtime.py
       - run: uv run --no-sync ruff check
       - run: uv run --no-sync ruff format --check

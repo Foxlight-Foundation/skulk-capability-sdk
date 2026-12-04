@@ -65,18 +65,18 @@
     },
     "skulk_capability_sdk/node_application.py": {
       "adjustment": "Explicit verified source snapshot bridge shared with installed launch, preserving native startup and same-process exec; no private owner/provider implementation.",
-      "exported_sha256": "5bd1b4a9a41c5398f7903e28f91a80fbd83c0305acc801a6fe886cd1554709d3",
-      "source_sha256": "5bd1b4a9a41c5398f7903e28f91a80fbd83c0305acc801a6fe886cd1554709d3"
+      "exported_sha256": "e297f71333ca9f044421a2a5e81b6acfe2f40ce0604c2e804a0840190b74628e",
+      "source_sha256": "e297f71333ca9f044421a2a5e81b6acfe2f40ce0604c2e804a0840190b74628e"
     },
     "skulk_capability_sdk/node_cohort.json": {
       "adjustment": "Authored public selected Node runtime and application asset custody; no owner, provider or Core implementation",
-      "exported_sha256": "cd795056c6c1752e3687b4d03960deb46db8b93e75fd7586280eafd299ea57b2",
-      "source_sha256": "cd795056c6c1752e3687b4d03960deb46db8b93e75fd7586280eafd299ea57b2"
+      "exported_sha256": "1a7eabeb73b90b36c81d2459e7813f290e50adabd48e437a8aae18b6f97034ae",
+      "source_sha256": "1a7eabeb73b90b36c81d2459e7813f290e50adabd48e437a8aae18b6f97034ae"
     },
     "skulk_capability_sdk/node_runtime.py": {
       "adjustment": "Authored public selected Node runtime and application asset custody; no owner, provider or Core implementation",
-      "exported_sha256": "4214ee4d14c3344142a8fd215d300a6d897d2f4a5f96be8296ac75f3804b79a2",
-      "source_sha256": "4214ee4d14c3344142a8fd215d300a6d897d2f4a5f96be8296ac75f3804b79a2"
+      "exported_sha256": "a022fd52bd88114c6f949a69507f225094c2a85a45943aff250c4823dbe45100",
+      "source_sha256": "a022fd52bd88114c6f949a69507f225094c2a85a45943aff250c4823dbe45100"
     },
     "skulk_capability_sdk/operations.py": {
       "adjustment": "Public native job authoring and shared runtime ownership; no private host/provider source or imports",

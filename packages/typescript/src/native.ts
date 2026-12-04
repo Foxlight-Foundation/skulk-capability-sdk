@@ -12,7 +12,8 @@ if (nodeMajor !== 22 || nodeMinor < 18) throw new Error('The native SDK runtime 
 const platform = process.platform === 'darwin' && process.arch === 'arm64'
   ? 'macos-arm64'
   : process.platform === 'linux' && process.arch === 'arm64' ? 'linux-arm64'
-  : process.platform === 'linux' && process.arch === 'x64' ? 'linux-x64' : null;
+  : process.platform === 'linux' && process.arch === 'x64' ? 'linux-x64'
+  : process.platform === 'win32' && process.arch === 'x64' ? 'windows-x64' : null;
 if (platform === null) throw new Error('This platform has no admitted native SDK runtime');
 if (process.platform === 'linux') {
   const report = process.report?.getReport();

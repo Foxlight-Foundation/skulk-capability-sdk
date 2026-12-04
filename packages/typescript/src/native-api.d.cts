@@ -153,6 +153,17 @@ declare const native: {
   NativeJournal: typeof NativeJournal;
   NativeProcessFence: typeof NativeProcessFence;
   openProcessFence(directory: string): Promise<NativeProcessFence>;
+  ensurePrivateDirectory(path: string): void;
+  ensurePrivateFile(path: string): void;
+  validatePrivateFile(path: string, maximum: number): void;
+  readPrivateFile(path: string, maximum: number): Buffer;
+  writePrivateFileAtomic(root: string, path: string, temporaryName: string, bytes: Buffer): void;
+  measureTrustedFile(path: string, maximum: number, followFinalLink: boolean): Promise<string>;
+  readPrivateStdin(maximum: number): Buffer;
+  consumePrivateSelectionHandle(handle: string, maximum: number): Buffer;
+  openDiscoveryExchange(): string;
+  closeDiscoveryExchange(id: string): void;
+  executeDiscoveryExchange(id: string, startup: string, packet: Buffer, seconds: number): Promise<Buffer>;
 /** Independent optional parent-bound metadata protocol fingerprint. */
 discoveryProfileDigest(): string;
 /** Private sibling of an admitted startup; no ambient endpoint fallback. */

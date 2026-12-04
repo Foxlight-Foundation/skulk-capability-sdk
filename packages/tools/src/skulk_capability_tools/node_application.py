@@ -9,6 +9,7 @@ import importlib.metadata
 import io
 import os
 import stat
+import sys
 import tomllib
 import zipfile
 from pathlib import Path
@@ -86,7 +87,13 @@ def node_project_artifacts(
         path = project
         for part in Path(relative).parts:
             path = path / part
-            if path.is_symlink():
+            if path.is_symlink() or (
+                sys.platform == "win32"
+                and path.exists()
+                and bool(
+                    path.lstat().st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT
+                )
+            ):
                 raise Denied("Node project inputs must not traverse links")
     declared = manifest or NativeManifest(
         canonical_json=read_public(project / "manifest.json", 262144).decode()
@@ -115,10 +122,22 @@ def _assets(directory: Path) -> tuple[dict[str, bytes], frozenset[str]]:
         if folders > 2 * MAX_APPLICATION_FILES:
             raise Denied("Node application source directories exceed their bound")
         root = Path(parent)
-        if root.is_symlink():
+        if root.is_symlink() or (
+            sys.platform == "win32"
+            and bool(
+                root.lstat().st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT
+            )
+        ):
             raise Denied("Node application source contains a directory link")
         for name in subdirectories:
-            if (root / name).is_symlink():
+            candidate = root / name
+            if candidate.is_symlink() or (
+                sys.platform == "win32"
+                and bool(
+                    candidate.lstat().st_file_attributes
+                    & stat.FILE_ATTRIBUTE_REPARSE_POINT
+                )
+            ):
                 raise Denied("Node application source contains a directory link")
         for name in sorted(names):
             path = root / name

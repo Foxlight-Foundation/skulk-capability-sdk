@@ -88,6 +88,8 @@ test('native private file, atomic marker, and trusted file measurement enforce c
     native.validatePrivateFile(marker, 65536);
     assert.deepEqual(native.readPrivateFile(marker, 65536), payload);
     assert.throws(() => native.readPrivateFile(marker, 4));
+    assert.throws(() => native.writePrivateFileAtomic(directory, join(directory, 'other.json'), 'native-jobs.json', Buffer.from('{}')));
+    assert.deepEqual(native.readPrivateFile(marker, 65536), payload);
 
     const db = join(directory, 'origins.sqlite');
     native.ensurePrivateFile(db);

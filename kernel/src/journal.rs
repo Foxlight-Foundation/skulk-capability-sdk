@@ -803,13 +803,14 @@ pub fn write_private_file_atomic(
     }
     private_directory(root)?;
     let temporary = root.join(temporary_name);
+    let mut stage = create_exclusive_private_file(&temporary)?;
+    let mut pending_stage = true;
     let result = (|| -> Result<()> {
-        {
-            let mut stage = create_exclusive_private_file(&temporary)?;
-            stage.write_all(bytes)?;
-            stage.sync_all()?;
-        }
+        stage.write_all(bytes)?;
+        stage.sync_all()?;
+        drop(stage);
         fs::rename(&temporary, path)?;
+        pending_stage = false;
         #[cfg(unix)]
         {
             let mut dir_opts = OpenOptions::new();
@@ -821,7 +822,7 @@ pub fn write_private_file_atomic(
         }
         Ok(())
     })();
-    if result.is_err() {
+    if result.is_err() && pending_stage {
         let _ = fs::remove_file(&temporary);
     }
     result

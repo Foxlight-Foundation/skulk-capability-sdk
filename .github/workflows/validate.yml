@@ -122,6 +122,7 @@ jobs:
     timeout-minutes: 20
     env:
       UV_LINK_MODE: copy
+      UV_PROJECT_ENVIRONMENT: .runtime/venv
     steps:
       - run: git config --global core.autocrlf false
       - uses: actions/checkout@v4
@@ -132,15 +133,13 @@ jobs:
         with:
           version: '0.8.22'
           python-version: '3.13'
-      - run: uv sync --frozen --managed-python --all-packages --no-editable --group native-runtime --reinstall-package skulk-capability-sdk --reinstall-package skulk-capability-tools
-      - name: Seal runtime directories to owner and SYSTEM
+      - name: Initialize owner-only runtime directory
         run: |
           $sid = ([System.Security.Principal.WindowsIdentity]::GetCurrent()).User.Value
           New-Item -ItemType Directory -Force -Path .runtime | Out-Null
-          icacls .venv /inheritance:r /grant:r "*S-1-5-18:(OI)(CI)F" /grant:r "*${sid}:(OI)(CI)F" /T /Q | Out-Null
+          icacls .runtime /inheritance:r /grant:r "*S-1-5-18:(OI)(CI)F" /grant:r "*${sid}:(OI)(CI)F" | Out-Null
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          icacls .runtime /inheritance:r /grant:r "*S-1-5-18:(OI)(CI)F" /grant:r "*${sid}:(OI)(CI)F" /T /Q | Out-Null
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - run: uv sync --frozen --managed-python --all-packages --no-editable --group native-runtime --reinstall-package skulk-capability-sdk --reinstall-package skulk-capability-tools
       - run: npm ci --ignore-scripts --prefix packages/typescript
       - run: npm run build --prefix packages/typescript
       - run: npm run check --prefix packages/typescript

@@ -15,7 +15,7 @@ from tools.native_packages import require_wheel_platform, versions
 SOURCE = "a" * 40
 
 
-@pytest.mark.parametrize("version", ["0.7.0", "0.7.1", "0.7.0rc7", "0.7.2"])
+@pytest.mark.parametrize("version", ["0.7.0", "0.7.1", "0.7.2", "0.7.0rc7", "0.7.3"])
 def test_sdk_admits_only_explicit_execution_versions(
     monkeypatch: pytest.MonkeyPatch, version: str
 ) -> None:
@@ -32,14 +32,14 @@ def test_sdk_admits_only_explicit_execution_versions(
 
     monkeypatch.setattr(runtime.importlib.metadata, "version", distribution_version)
     monkeypatch.setattr(runtime.importlib, "import_module", selected_module)
-    if version == "0.7.2":
+    if version == "0.7.3":
         with pytest.raises(ValueError, match="explicit execution cohort"):
             runtime.native_module()
     else:
         assert runtime.native_module() is sentinel
 
 
-@pytest.mark.parametrize("version", ["0.7.0", "0.7.1", "0.7.0-rc.7"])
+@pytest.mark.parametrize("version", ["0.7.0", "0.7.1", "0.7.2", "0.7.0-rc.7"])
 def test_release_versions_require_matching_language_packages(
     tmp_path: Path, version: str
 ) -> None:
@@ -58,7 +58,7 @@ def test_release_versions_require_matching_language_packages(
     package = kernel / "bindings/node/package.json"
     package.write_text(json.dumps({"version": version}))
     assert versions(tmp_path) == (python, version)
-    package.write_text(json.dumps({"version": "0.7.2"}))
+    package.write_text(json.dumps({"version": "0.7.3"}))
     with pytest.raises(ValueError, match="versions differ"):
         versions(tmp_path)
 

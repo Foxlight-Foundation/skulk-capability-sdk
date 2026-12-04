@@ -301,3 +301,101 @@ pub fn response(
         .map_err(|_| invalid())?;
     Ok((value["error"].as_str().map(str::to_owned), frame.payload))
 }
+
+async fn run_exchange_io(
+    endpoint: &str,
+    packet: &[u8],
+) -> std::result::Result<Vec<u8>, &'static str> {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    let mut stream = crate::local_stream::LocalStream::connect(endpoint)
+        .await
+        .map_err(|err| {
+            if err.kind() == std::io::ErrorKind::NotFound {
+                "ENOENT"
+            } else {
+                "EIO"
+            }
+        })?;
+    stream.write_all(packet).await.map_err(|_| "EIO")?;
+    stream.flush().await.map_err(|_| "EIO")?;
+    #[cfg(unix)]
+    stream.shutdown().await.map_err(|_| "EIO")?;
+
+    let mut prefix = [0u8; 4];
+    stream.read_exact(&mut prefix).await.map_err(|_| "EIO")?;
+    let size = u32::from_be_bytes(prefix) as usize;
+    if !(2..=MAX_METADATA_BYTES).contains(&size) {
+        return Err("EPROTO");
+    }
+    let mut metadata = vec![0u8; size];
+    stream.read_exact(&mut metadata).await.map_err(|_| "EIO")?;
+    let metadata_str = std::str::from_utf8(&metadata).map_err(|_| "EPROTO")?;
+    let body_size = payload_size(metadata_str).map_err(|_| "EPROTO")?;
+    if body_size > MAX_PAYLOAD_BYTES {
+        return Err("ELIMIT");
+    }
+    let mut body = vec![0u8; body_size];
+    stream.read_exact(&mut body).await.map_err(|_| "EIO")?;
+    let mut trailing = [0u8; 1];
+    match stream.read(&mut trailing).await {
+        Ok(0) => {}
+        Ok(_) => return Err("EPROTO"),
+        Err(err) if err.kind() == std::io::ErrorKind::BrokenPipe => {}
+        Err(_) => return Err("EIO"),
+    }
+    let mut full = Vec::with_capacity(4 + size + body_size);
+    full.extend_from_slice(&prefix);
+    full.extend_from_slice(&metadata);
+    full.extend_from_slice(&body);
+    Ok(full)
+}
+
+/// Cancellable parent-bound discovery exchange over `LocalStream`.
+pub struct Exchange {
+    cancel: std::sync::Arc<tokio::sync::Notify>,
+    closed: std::sync::Arc<std::sync::atomic::AtomicBool>,
+}
+
+impl Default for Exchange {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Exchange {
+    pub fn new() -> Self {
+        Self {
+            cancel: std::sync::Arc::new(tokio::sync::Notify::new()),
+            closed: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
+        }
+    }
+
+    pub fn close(&self) {
+        self.closed.store(true, std::sync::atomic::Ordering::SeqCst);
+        self.cancel.notify_one();
+    }
+
+    pub async fn execute(
+        &self,
+        startup_source: &str,
+        packet: &[u8],
+        seconds: f64,
+    ) -> std::result::Result<Vec<u8>, &'static str> {
+        if self.closed.load(std::sync::atomic::Ordering::SeqCst) {
+            return Err("ECANCELLED");
+        }
+        let endpoint = socket(startup_source).map_err(|_| "EPROTO")?;
+        let duration = std::time::Duration::from_secs_f64(seconds.clamp(0.0, 30.0));
+        tokio::select! {
+            biased;
+            _ = self.cancel.notified() => Err("ECANCELLED"),
+            outcome = tokio::time::timeout(duration, run_exchange_io(&endpoint, packet)) => {
+                match outcome {
+                    Err(_) => Err("ETIMEDOUT"),
+                    Ok(result) => result,
+                }
+            }
+        }
+    }
+}

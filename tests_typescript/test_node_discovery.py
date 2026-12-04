@@ -38,6 +38,7 @@ async def test_node_discovery_retains_parent_and_its_separate_query_sequence(
         "0.7.0rc7",
         "0.7.0",
         "0.7.1",
+        "0.7.2",
     }
     native = cast(DiscoveryNative, importlib.import_module("_skulk_capability_kernel"))
     source, target = endpoint()

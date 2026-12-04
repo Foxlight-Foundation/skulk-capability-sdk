@@ -31,6 +31,7 @@ async def test_scoped_discovery_owns_exact_parent_and_one_complete_response(
         "0.7.0rc7",
         "0.7.0",
         "0.7.1",
+        "0.7.2",
     }
     native = cast(DiscoveryNative, importlib.import_module("_skulk_capability_kernel"))
     app = CapabilityApp()
@@ -136,6 +137,7 @@ async def test_old_native_cohort_reports_unsupported_before_socket_access() -> N
         "0.7.0rc7",
         "0.7.0",
         "0.7.1",
+        "0.7.2",
     }
     app = CapabilityApp()
 

@@ -577,6 +577,123 @@ pub async fn open_process_fence(directory: Utf16String) -> Result<NativeProcessF
     })
 }
 
+fn bounded_limit(maximum: f64) -> Result<u64> {
+    if !maximum.is_finite()
+        || maximum.fract() != 0.0
+        || !(0.0..=9_007_199_254_740_991.0).contains(&maximum)
+    {
+        return Err(Error::new(Status::InvalidArg, "invalid file size bound"));
+    }
+    Ok(maximum as u64)
+}
+
+/// Create or validate an owner-only private directory without following links.
+#[napi]
+pub fn ensure_private_directory(path: Utf16String) -> Result<()> {
+    let path = portable_text(path)?;
+    journal::ensure_private_directory(Path::new(&path)).map_err(journal_error)
+}
+
+/// Create or validate an owner-only private regular file without following links.
+#[napi]
+pub fn ensure_private_file(path: Utf16String) -> Result<()> {
+    let path = portable_text(path)?;
+    journal::ensure_private_file(Path::new(&path))
+        .map(|_| ())
+        .map_err(journal_error)
+}
+
+/// Validate an existing owner-only private regular file and its byte bound.
+#[napi]
+pub fn validate_private_file(path: Utf16String, maximum: f64) -> Result<()> {
+    let path = portable_text(path)?;
+    journal::validate_private_file(Path::new(&path), bounded_limit(maximum)?).map_err(journal_error)
+}
+
+/// Read an existing owner-only private regular file within its byte bound.
+#[napi]
+pub fn read_private_file(path: Utf16String, maximum: f64) -> Result<Buffer> {
+    let path = portable_text(path)?;
+    journal::read_private_file(Path::new(&path), bounded_limit(maximum)?)
+        .map(Buffer::from)
+        .map_err(journal_error)
+}
+
+/// Atomically stage and replace an owner-only private regular file inside `root`.
+#[napi]
+pub fn write_private_file_atomic(
+    root: Utf16String,
+    path: Utf16String,
+    temporary_name: Utf16String,
+    bytes: Buffer,
+) -> Result<()> {
+    let root = portable_text(root)?;
+    let path = portable_text(path)?;
+    let temporary_name = portable_text(temporary_name)?;
+    journal::write_private_file_atomic(Path::new(&root), Path::new(&path), &temporary_name, &bytes)
+        .map_err(journal_error)
+}
+
+/// Hash a bounded trusted runtime file (`async` to avoid blocking Node's event loop).
+#[napi]
+pub async fn measure_trusted_file(
+    path: Utf16String,
+    maximum: f64,
+    follow_final_link: bool,
+) -> Result<String> {
+    let path = portable_text(path)?;
+    let limit = bounded_limit(maximum)?;
+    journal::measure_trusted_file_async(path.into(), limit, follow_final_link)
+        .await
+        .map_err(journal_error)
+}
+
+/// Read an owner-only regular disk file inherited on `stdin` (`fd 0`) on Windows.
+#[napi]
+pub fn read_private_stdin(maximum: f64) -> Result<Buffer> {
+    let limit = bounded_limit(maximum)?;
+    #[cfg(windows)]
+    {
+        journal::read_private_stdin(limit)
+            .map(Buffer::from)
+            .map_err(journal_error)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = limit;
+        Err(Error::new(
+            Status::InvalidArg,
+            "read_private_stdin is only supported on Windows",
+        ))
+    }
+}
+
+/// Read and close an inherited owner-only regular disk `HANDLE` on Windows.
+#[napi]
+pub fn consume_private_selection_handle(handle: String, maximum: f64) -> Result<Buffer> {
+    let limit = bounded_limit(maximum)?;
+    #[cfg(windows)]
+    {
+        if handle.is_empty() || !handle.bytes().all(|b| b.is_ascii_digit()) {
+            return Err(journal_error(journal::JournalError::PrivateFile));
+        }
+        let parsed = handle
+            .parse::<u64>()
+            .map_err(|_| journal_error(journal::JournalError::PrivateFile))?;
+        journal::consume_private_handle(parsed, limit)
+            .map(Buffer::from)
+            .map_err(journal_error)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (handle, limit);
+        Err(Error::new(
+            Status::InvalidArg,
+            "consume_private_selection_handle is only supported on Windows",
+        ))
+    }
+}
+
 /// Experimental journal handle; callers explicitly release reconciliation
 /// ownership and close handles. Each transaction owns a short SQLite connection.
 #[napi]

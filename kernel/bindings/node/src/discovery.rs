@@ -98,3 +98,85 @@ pub fn discovery_response(
         payload: Buffer::from(payload),
     })
 }
+
+use std::collections::BTreeMap;
+use std::sync::{
+    Arc, Mutex, OnceLock,
+    atomic::{AtomicU64, Ordering},
+};
+
+fn exchange_registry() -> &'static Mutex<BTreeMap<u64, Arc<discovery::Exchange>>> {
+    static REGISTRY: OnceLock<Mutex<BTreeMap<u64, Arc<discovery::Exchange>>>> = OnceLock::new();
+    REGISTRY.get_or_init(|| Mutex::new(BTreeMap::new()))
+}
+
+/// Allocate a cancellable discovery exchange slot without exposing a N-API class finalizer.
+#[napi]
+pub fn open_discovery_exchange() -> String {
+    static NEXT_ID: AtomicU64 = AtomicU64::new(1);
+    let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
+    if let Ok(mut map) = exchange_registry().lock() {
+        map.insert(id, Arc::new(discovery::Exchange::new()));
+    }
+    id.to_string()
+}
+
+/// Cancel and release an active or pending discovery exchange slot.
+#[napi]
+pub fn close_discovery_exchange(id: String) {
+    let Ok(parsed) = id.parse::<u64>() else {
+        return;
+    };
+    let removed = exchange_registry()
+        .lock()
+        .ok()
+        .and_then(|mut map| map.remove(&parsed));
+    if let Some(exchange) = removed {
+        exchange.close();
+    }
+}
+
+/// Execute a framed parent-bound discovery exchange over `UnixStream` or verified Win32 named pipe.
+#[napi]
+pub async fn execute_discovery_exchange(
+    id: String,
+    startup: Utf16String,
+    packet: Buffer,
+    seconds: f64,
+) -> Result<Buffer> {
+    let parsed = id
+        .parse::<u64>()
+        .map_err(|_| napi::Error::new(napi::Status::InvalidArg, "invalid discovery exchange"))?;
+    if !seconds.is_finite() || seconds < 0.0 {
+        if let Ok(mut map) = exchange_registry().lock() {
+            map.remove(&parsed);
+        }
+        return Err(napi::Error::new(
+            napi::Status::InvalidArg,
+            "invalid discovery timeout",
+        ));
+    }
+    let startup = match portable_text(startup) {
+        Ok(text) => text,
+        Err(err) => {
+            if let Ok(mut map) = exchange_registry().lock() {
+                map.remove(&parsed);
+            }
+            return Err(err);
+        }
+    };
+    let exchange = exchange_registry()
+        .lock()
+        .ok()
+        .and_then(|map| map.get(&parsed).cloned());
+    let Some(exchange) = exchange else {
+        return Err(napi::Error::new(napi::Status::GenericFailure, "ECANCELLED"));
+    };
+    let result = exchange.execute(&startup, &packet, seconds).await;
+    if let Ok(mut map) = exchange_registry().lock() {
+        map.remove(&parsed);
+    }
+    result
+        .map(Buffer::from)
+        .map_err(|code| napi::Error::new(napi::Status::GenericFailure, code))
+}

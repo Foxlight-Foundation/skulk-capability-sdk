@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
 import {spawn} from 'node:child_process';
 import {once} from 'node:events';
-import {readFileSync, readdirSync, rmSync, statSync, writeFileSync} from 'node:fs';
+import {chmodSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import {join} from 'node:path';
 import {createInterface} from 'node:readline';
@@ -74,4 +75,43 @@ test('late Node acquisition is kept through cancellation and actual cleanup', {t
     assert.ok(cleanup);
     const next=await native.openProcessFence(directory); next.close();
   } finally { child.kill('SIGKILL'); await closed; await pending; rmSync(root,{recursive:true,force:true}); }
+});
+
+test('native private file, atomic marker, and trusted file measurement enforce custody', async () => {
+  const root = tempRoot('skulk-node-private-');
+  const directory = join(root, 'state');
+  try {
+    native.ensurePrivateDirectory(directory);
+    const marker = join(directory, 'native-jobs.json');
+    const payload = Buffer.from('{"bound":true}');
+    native.writePrivateFileAtomic(directory, marker, '.stage-test', payload);
+    native.validatePrivateFile(marker, 65536);
+    assert.deepEqual(native.readPrivateFile(marker, 65536), payload);
+    assert.throws(() => native.readPrivateFile(marker, 4));
+    assert.throws(() => native.writePrivateFileAtomic(directory, join(directory, 'other.json'), 'native-jobs.json', Buffer.from('{}')));
+    assert.deepEqual(native.readPrivateFile(marker, 65536), payload);
+
+    const db = join(directory, 'origins.sqlite');
+    native.ensurePrivateFile(db);
+    native.validatePrivateFile(db, 1024);
+
+    const expectedHash = createHash('sha256').update(payload).digest('hex');
+    assert.equal(await native.measureTrustedFile(marker, 65536, false), expectedHash);
+    await assert.rejects(native.measureTrustedFile(marker, 4, false));
+
+    if (process.platform !== 'win32') {
+      const link = join(directory, 'link-marker');
+      symlinkSync(marker, link);
+      assert.throws(() => native.readPrivateFile(link, 65536));
+      await assert.rejects(native.measureTrustedFile(link, 65536, false));
+      assert.equal(await native.measureTrustedFile(link, 65536, true), expectedHash);
+
+      const pub = join(directory, 'public-marker');
+      writeFileSync(pub, 'unsafe');
+      chmodSync(pub, 0o644);
+      assert.throws(() => native.readPrivateFile(pub, 65536));
+    }
+  } finally {
+    rmSync(root, {recursive: true, force: true});
+  }
 });

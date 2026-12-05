@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.4 — Public local IPC helpers and cross-platform bundle ZIP headers
+
+- Export `open_local_connection`, `start_local_server`, `LocalServer`, and
+  `ClientConnected` through `skulk_capability_sdk.ipc` so custom Python managed
+  children and wire-contract tests use public MIT SDK interfaces across POSIX
+  Unix sockets and Windows named pipes.
+- Emit canonical Unix `create_system = 3` ZIP headers in `skulk-capability-tools`
+  (`0.2.5`) `archive()` so Windows and POSIX `capability-build` invocations produce
+  byte-identical `bundle.pyz` artifacts.
+
 ## 1.0.3 — Windows x86_64 TypeScript/Node SDK and runtime cohort
 
 - Adopt shared native kernel `0.7.2` across macOS ARM64, glibc Linux x86_64/ARM64,

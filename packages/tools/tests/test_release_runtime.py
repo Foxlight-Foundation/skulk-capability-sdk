@@ -94,3 +94,26 @@ def test_source_digest_refuses_a_directory_without_skulk(tmp_path: Path) -> None
     (tmp_path / "linked" / "skulk").symlink_to(real, target_is_directory=True)
     with pytest.raises(Denied, match="does not hold the Skulk package"):
         skulk_source_digest(tmp_path / "linked")
+
+
+def test_bundle_archive_emits_portable_unix_zip_headers(tmp_path: Path) -> None:
+    """Windows and POSIX bundle builds must emit identical create_system=3 headers."""
+    import io
+    import zipfile
+
+    from skulk_capability_tools.packaging import CapabilitySpec, archive
+
+    pkg = tmp_path / "demo_pkg"
+    pkg.mkdir()
+    (pkg / "__init__.py").write_text("VALUE = 1\n")
+    spec = CapabilitySpec(
+        package="demo_pkg",
+        package_root="demo_pkg",
+        entry="demo_pkg",
+    )
+    bundle = archive(spec, tmp_path, None)
+    _, _, zip_bytes = bundle.partition(b"\n")
+    with zipfile.ZipFile(io.BytesIO(zip_bytes)) as packed:
+        infos = packed.infolist()
+        assert infos
+        assert all(info.create_system == 3 for info in infos)

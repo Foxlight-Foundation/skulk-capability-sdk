@@ -55,6 +55,11 @@
       "sha256": "7039e908ee9c337809e5047c20e68a75e0fd34f3634e370aad0d4ba30cbe147c",
       "source": "https://github.com/Foxlight-Foundation/skulk-capability-sdk/releases/download/native-v0.7.1/native-candidates.json"
     },
+    "src/skulk_capability_tools/native_cohorts/0.7.2.json": {
+      "origin": "public-release",
+      "sha256": "44ff1cbe253e1d7287d09b249736d5b9e857ff46595ea296a7384192338afeac",
+      "source": "https://github.com/Foxlight-Foundation/skulk-capability-sdk/releases/download/native-v0.7.2/native-candidates.json"
+    },
     "src/skulk_capability_tools/native_development.py": {
       "origin": "authored",
       "sha256": "7e86187f2f8e358e5d708e92608e5e35c5cdf52a834ef330c9b4544051c3f668",
@@ -99,11 +104,6 @@
       "origin": "authored",
       "sha256": "6e735aa2aa8d5472321ad4e8e185c35c7fa7a747521a683d47f134cd98504408",
       "source": "Authored from public native ABI, catalog-four and runtime-five contracts on public SDK base4361305db103fea95e86daf905cc8de3d90dc50f; no private owner/provider implementation imports."
-    },
-    "src/skulk_capability_tools/native_cohorts/0.7.2.json": {
-      "sha256": "44ff1cbe253e1d7287d09b249736d5b9e857ff46595ea296a7384192338afeac",
-      "origin": "public-release",
-      "source": "https://github.com/Foxlight-Foundation/skulk-capability-sdk/releases/download/native-v0.7.2/native-candidates.json"
     }
   },
   "format": 2,
@@ -136,7 +136,7 @@
     },
     "packaging.py": {
       "adjustment": "Public namespaces; remove private owner source packing/import exemptions; author code uses public SDK interfaces Public native candidate build/metadata admission and explicit wheelhouse policy; legacy protocol windows remain unchanged.",
-      "extracted_sha256": "22a54f467fa1993ad305cc8247a62692af03da69724d7335ba7221ccd826e50b",
+      "extracted_sha256": "47cca5201bb24558669381f6d6c03aab05a18f0dcccc4c5fd4de5fff488c1582",
       "source_sha256": "dd297be10b415737807ae12bdc208c1145fb3711b7e9b80c57e7f67cfe5af75c"
     },
     "publication_admission.py": {
@@ -169,7 +169,7 @@
   "tests": {
     "test_release_runtime.py": {
       "adjustment": "Public namespaces only",
-      "extracted_sha256": "9eae634e35404ca5af9c4b5e0010684aa9eeef855def18af56618d055cd75e8d",
+      "extracted_sha256": "dd240a1b718140551d8663581a4991d31170a7018e85ede50b010c8b1deb8e6f",
       "source_sha256": "b52dd75219012079d651ff69a87ce03ef1c93e3bca2414cce4807f6d98bd62a7"
     },
     "test_wheelhouse.py": {

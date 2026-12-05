@@ -58,6 +58,11 @@
       "exported_sha256": "769146464121fbd0b93883a2f190d773169be38bdca4ea5b90f93aa0392ff5d1",
       "source_sha256": "769146464121fbd0b93883a2f190d773169be38bdca4ea5b90f93aa0392ff5d1"
     },
+    "skulk_capability_sdk/ipc.py": {
+      "adjustment": "Public cross-platform local IPC stream helpers; no private host/provider source or imports",
+      "exported_sha256": "c5d8e0d0059d46f60d83607b3abcb94e94113baa40d2c4e11ce0f2ef41894af4",
+      "source_sha256": "c5d8e0d0059d46f60d83607b3abcb94e94113baa40d2c4e11ce0f2ef41894af4"
+    },
     "skulk_capability_sdk/jobs.py": {
       "adjustment": "Public native job authoring and shared runtime ownership; no private host/provider source or imports",
       "exported_sha256": "86b71e152194ebd8bd34dbc127b620ef1197fc222abec2c030e6c397ab65d4de",
@@ -112,6 +117,11 @@
       "adjustment": "Standalone-package import grouping only",
       "exported_sha256": "6a2d7c748ac89152cf8d1b8bef150223bdcd5a48bc618fe3f57ceb9dece90363",
       "source_sha256": "2a9a46bd2787e6c943e8958cbe8eebee09227074d1282116f151991ca642cfe2"
+    },
+    "tests/test_ipc.py": {
+      "adjustment": "Public local IPC endpoint framing test",
+      "exported_sha256": "65bbc49154408ca5c59e55d033bca2dc941da34017c39d45a729de128af3db2c",
+      "source_sha256": "65bbc49154408ca5c59e55d033bca2dc941da34017c39d45a729de128af3db2c"
     },
     "tests/test_serving.py": {
       "adjustment": "Standalone-package import grouping only",

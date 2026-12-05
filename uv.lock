@@ -700,7 +700,7 @@ wheels = [
 
 [[package]]
 name = "skulk-capability-sdk"
-version = "1.0.3"
+version = "1.0.4"
 source = { editable = "." }
 dependencies = [
     { name = "jsonschema" },
@@ -766,7 +766,7 @@ native-runtime = [
 
 [[package]]
 name = "skulk-capability-tools"
-version = "0.2.4"
+version = "0.2.5"
 source = { editable = "packages/tools" }
 dependencies = [
     { name = "anyio" },

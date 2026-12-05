@@ -24,6 +24,7 @@ MODULES = {
     "application.py",
     "capabilities.py",
     "discovery.py",
+    "ipc.py",
     "jobs.py",
     "node_application.py",
     "node_runtime.py",

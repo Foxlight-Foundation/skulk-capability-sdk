@@ -2,7 +2,7 @@
 name = "skulk-sdk-native-reference"
 version = "0.2.3"
 requires-python = ">=3.13"
-dependencies = ["skulk-capability-sdk==1.0.3"]
+dependencies = ["skulk-capability-sdk==1.0.4"]
 
 [tool.uv.sources]
-skulk-capability-sdk = { url = "https://github.com/Foxlight-Foundation/skulk-capability-sdk/releases/download/v1.0.3/skulk_capability_sdk-1.0.3-py3-none-any.whl#sha256=9dc9de59fd52ae0137cef37ee5d2e974713e5b4bcf50b8408c45f6bf79223b9a" }
+skulk-capability-sdk = { url = "https://github.com/Foxlight-Foundation/skulk-capability-sdk/releases/download/v1.0.4/skulk_capability_sdk-1.0.4-py3-none-any.whl#sha256=3434562d4b51720ef7715e8e1c75867db92a21cac27f3d2d666676b92868a800" }

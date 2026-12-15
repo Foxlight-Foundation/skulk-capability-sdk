@@ -16,7 +16,7 @@ installation: OS-service setup and host qualification remain separate gates.
 | Author tools | `0.2.5` | Positive native 0.7.2 receipt; identical `bundle.pyz` bytes on Windows and POSIX |
 | Native Python/Node bindings | `0.7.2` | Published on macOS ARM64, glibc Linux x86_64/ARM64 and Windows x86_64 |
 | Selected managed Node | `22.23.5` | Exact archive, executable and license identities on all four platforms |
-| Owner runtime | `0.18.3` | Signed Store closure; public recipes published only for `0.18.2` (SDK 1.0.2, native 0.7.1) |
+| Owner runtime | `0.18.3` | Signed Store closure; matching public acquisition recipes |
 | Skulk host | Skulk `2.5.0` or later | First stable SDK1 host; normal install, service and caller qualification required |
 | Model-free reference | `0.2.3` | Published signed model-free reference; earlier inputs preserved |
 
@@ -104,6 +104,4 @@ The TypeScript setup bridge still has a 64 KiB JSON/copy bound where the native
 startup contract permits 256 KiB. Keep startup records within the smaller bound
 until [SDK issue 52](https://github.com/Foxlight-Foundation/skulk-capability-sdk/issues/52)
 is resolved; unrestricted large-startup parity is not qualified. Task routing is
-outside this release's qualified contract. No public runtime recipe yet matches
-SDK 1.0.4 and native 0.7.2; the [runtime recipes](native-runtime-acquisition.md)
-still acquire the owner 0.18.2 closure.
+outside this release's qualified contract.

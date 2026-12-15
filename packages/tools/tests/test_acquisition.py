@@ -187,3 +187,39 @@ def test_runtime_cli_accepts_windows_x86_64_for_native_recipe_only(
     assert (
         out == '{"owner_version": "0.18.2", "platform": "windows-x86_64", "wheels": 30}'
     )
+
+
+@pytest.mark.parametrize(
+    "platform",
+    ["macos-arm64", "linux-glibc-x86_64", "linux-glibc-aarch64", "windows-x86_64"],
+)
+def test_published_owner_0_18_3_recipes_bind_the_sdk_1_0_4_cohort(
+    platform: str,
+) -> None:
+    """The checked-in 0.18.3 recipes parse and match their reviewed checksums."""
+    import hashlib
+
+    from skulk_capability_tools.native_runtime_recipe import NativeRuntimeRecipe
+
+    directory = (
+        Path(__file__).resolve().parents[3] / "runtime-recipes/native-owner-0.18.3"
+    )
+    raw = (directory / f"{platform}.json").read_bytes()
+    sums: dict[str, str] = {}
+    for line in (directory / "SHA256SUMS").read_text().splitlines():
+        digest, name = line.split("  ", 1)
+        sums[name] = digest
+    assert hashlib.sha256(raw).hexdigest() == sums[f"{platform}.json"]
+    recipe = NativeRuntimeRecipe.model_validate_json(raw)
+    assert recipe.platform == platform
+    assert (recipe.owner_version, recipe.sdk_version, recipe.kernel.version) == (
+        "0.18.3",
+        "1.0.4",
+        "0.7.2",
+    )
+    assert all(
+        (wheel.url or "").startswith(
+            f"https://skulkapps.foxlight.ai/releases/foxlight.sdk-reference/47579509572/{platform}/"
+        )
+        for wheel in recipe.wheels
+    )

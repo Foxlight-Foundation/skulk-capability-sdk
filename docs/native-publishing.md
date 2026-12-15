@@ -36,8 +36,7 @@ The validator does not receive a legacy Python `Manifest`.
 Build each supported platform from an exact runtime lock. That lock must include
 the separately obtained owner package and all capability dependencies. The
 [public native runtime recipes](native-runtime-acquisition.md) acquire the
-published owner 0.18.2 / SDK 1.0.2 / kernel 0.7.1 wheel closure anonymously; no
-public recipe yet matches SDK 1.0.4 / kernel 0.7.2.
+qualified owner 0.18.3 / SDK 1.0.4 / kernel 0.7.2 wheel closure anonymously.
 Use the explicit `runtime --native --recipe` path; ordinary built-in runtime
 recipes retain their legacy cohort. Your application lock and independent
 rebuild remain separate inputs to feed signing.

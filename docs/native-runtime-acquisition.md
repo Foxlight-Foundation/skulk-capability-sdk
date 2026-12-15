@@ -1,11 +1,9 @@
 # Acquire the SDK1 native author runtime
 
-The newest published runtime recipes acquire owner **0.18.2** with SDK **1.0.2**
-and kernel **0.7.1**. Author tools **0.2.5** from the
-[public package quickstart](native-public-quickstart.md) read them unchanged.
-The wheelhouse they produce runs that 1.0.2 closure, not SDK **1.0.4** with
-kernel **0.7.2**. Store releases built on SDK 1.0.4 use owner **0.18.3**, which
-has no public recipe yet. The
+Owner **0.18.3**, SDK **1.0.4** and kernel **0.7.2** have matching, hash-pinned
+runtime recipes. Use author tools **0.2.5** from the
+[public package quickstart](native-public-quickstart.md). This is the same
+owner and runtime closure the current Store capabilities run. The
 [SDK1 cohort](sdk1-cohort.md) separates these published inputs from final
 application and Skulk-release qualification. The
 [earlier preview recipes](native-preview-runtime-acquisition.md) remain available
@@ -23,14 +21,14 @@ Use Python 3.13 with one of these supported runtime families:
 
 | Family / recipe file | Host | Recipe SHA256 |
 | --- | --- | --- |
-| `macos-arm64.json` | Apple Silicon, macOS 11+ | `b03e4e135564a3f386608c8791a3807b039083a5e4291e13bcd02ce4f41f312f` |
-| `linux-glibc-x86_64.json` | Linux x86_64, glibc 2.34+ | `d57246b3e767f78077bcde16edd7683911d39666e738d8168d80827f79637b31` |
-| `linux-glibc-aarch64.json` | Linux ARM64, glibc 2.34+ | `78e73b9b1c0f240f8653580fa2ea08ae342bd82b8491ddb7bba6c003c196fabe` |
-| `windows-x86_64.json` | Windows x86_64, Windows 11 / Server 2025+ | `939c4f384172dcd5e1af7e15fdcca2a91c681fe360ed3bf60b5dbec55d919de0` |
+| `macos-arm64.json` | Apple Silicon, macOS 11+ | `cbc503595622f0fee71d7897ddba9c8c5c0e188822be4ebeedcaadd1eff1d658` |
+| `linux-glibc-x86_64.json` | Linux x86_64, glibc 2.34+ | `e5e3bdcef51de7c941ab974492ff9dce4e28283a4fe58f0ce2099f1cc444ee70` |
+| `linux-glibc-aarch64.json` | Linux ARM64, glibc 2.34+ | `4bb97ae65e21cf6c15bf87321d3c02038b213df65e5ad8a9fe0054741e22886c` |
+| `windows-x86_64.json` | Windows x86_64, Windows 11 / Server 2025+ | `d26567fa9568157a73c34db46d046d068ae135c8800c1fb170aa00ac0d5c9ed7` |
 
 The reviewed source copies and checksum inventory are under
-[`runtime-recipes/native-owner-0.18.2`](../runtime-recipes/native-owner-0.18.2/).
-The [SDK1 runtime recipe release](https://github.com/Foxlight-Foundation/skulk-capability-sdk/releases/tag/native-runtime-v0.18.2)
+[`runtime-recipes/native-owner-0.18.3`](../runtime-recipes/native-owner-0.18.3/).
+The [SDK1 runtime recipe release](https://github.com/Foxlight-Foundation/skulk-capability-sdk/releases/tag/native-runtime-v0.18.3)
 supplies those same four JSON files and `SHA256SUMS`. The recipe format is 2;
 each file binds the exact platform, owner source, runtime identity, native ABI
 cohort, wheel URLs, byte lengths and hashes.
@@ -42,8 +40,8 @@ digest from the table. This example selects macOS ARM64:
 
 ```sh
 RECIPE=macos-arm64.json
-RECIPE_SHA256=b03e4e135564a3f386608c8791a3807b039083a5e4291e13bcd02ce4f41f312f
-BASE=https://github.com/Foxlight-Foundation/skulk-capability-sdk/releases/download/native-runtime-v0.18.2
+RECIPE_SHA256=cbc503595622f0fee71d7897ddba9c8c5c0e188822be4ebeedcaadd1eff1d658
+BASE=https://github.com/Foxlight-Foundation/skulk-capability-sdk/releases/download/native-runtime-v0.18.3
 curl --fail --location --proto '=https' --max-time 60 \
   "$BASE/$RECIPE" --output "$RECIPE"
 .author-env/bin/python -I - "$RECIPE" "$RECIPE_SHA256" <<'PYTHON'
@@ -86,17 +84,21 @@ publisher trust document or installation approval.
 
 ## Host and qualification scope
 
-These inputs come from the signed model-free `foxlight.sdk-reference` release,
-sequence 47130759975, served by the Foxlight Store. The qualified host input is
-[Core 3e5c45943](https://github.com/Foxlight-Foundation/Skulk/tree/3e5c459435a27b8b680eaaa351dc26cc08e5c25c),
-on `Skulk` `dev`; stable Skulk 2.5.0 contains that commit. A released Skulk version must independently support the
-selected native cohort before it can install the runtime. Authoring without a
-compiler does not remove Core's own build and service prerequisites.
+These inputs come from the signed model-free `foxlight.sdk-reference` 0.2.3
+release, sequence 47579509572, served by the Foxlight Store. Each recipe's
+release record matches the Store's signed catalog (revision 37). The recorded
+build inputs are owner source `0825a56eb57b5e5d50916338366239ea698483ba`, SDK
+`babecd499ad48d7b6b859f8f0ef2a5677b172595` and
+[Core 04513728f](https://github.com/Foxlight-Foundation/Skulk/tree/04513728f1e180dcb5a5a0c273ff90d6d7093a34)
+on `Skulk` `dev`; stable Skulk 2.5.0 contains that commit and bundles native
+0.7.2. A released Skulk version must independently support the selected native
+cohort before it can install the runtime. Authoring without a compiler does not
+remove Core's own build and service prerequisites.
 
-All four signed reference packages passed normal Core/owner installation,
-revision-fenced enable, enrolled unary HTTP and three streaming modes with
-binary media, manager/owner restart with existing access, and uninstall.
-Independent production Store readback and anonymous acquisition of all 121
-wheel references bind these recipes to their actual served bytes. These receipts do not qualify application migrations, provider-account behavior
-or the final coordinated Skulk release. Public acquisition, independent author
-journeys and installed applications retain their own acceptance receipts.
+The owner's installed qualification of this runtime passed on macOS ARM64, Linux
+x86_64, Linux ARM64 and Windows x86_64 before the signed release was built. The
+public author CLI (`skulk-cap` 0.2.5) acquired all four wheelhouses anonymously,
+each on its own platform. These receipts do not qualify application migrations,
+provider-account behavior or every application built on this runtime. The
+[earlier 0.18.2 recipes](../runtime-recipes/native-owner-0.18.2/) remain
+published for SDK 1.0.2 and native 0.7.1.

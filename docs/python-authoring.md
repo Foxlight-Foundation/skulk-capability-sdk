@@ -133,7 +133,7 @@ Create an explicit **public** trust file for inspection and host provisioning:
 ```sh
 skulk-cap inspect --release dist/release-1/release.json \
   --trust publisher-trust.json --artifacts dist/release-1 \
-  --declared-host-version 2.0.3
+  --declared-host-version 2.5.0
 ```
 
 Signature, artifact bytes and declared version compatibility are reported

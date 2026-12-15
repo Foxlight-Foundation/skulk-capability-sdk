@@ -1,6 +1,6 @@
 # Develop a native capability locally
 
-SDK1 uses Python/TypeScript1.0.1, tools0.2.0 and native0.7.0. See the
+SDK1 uses Python/TypeScript 1.0.4, tools 0.2.5 and native 0.7.2. See the
 [SDK1 cohort](sdk1-cohort.md) for current package/host qualification and the
 separate issued preview. The examples below describe the source author workflow.
 
@@ -43,9 +43,9 @@ npm ci --ignore-scripts --prefix packages/typescript
 npm run build --prefix packages/typescript
 mkdir -p .runtime
 npm pack ./packages/typescript --pack-destination .runtime
-SDK_TARBALL="$PWD/.runtime/foxlight-skulk-capability-sdk-1.0.1.tgz"
+SDK_TARBALL="$PWD/.runtime/foxlight-skulk-capability-sdk-1.0.4.tgz"
 uv run --no-sync python tools/check_typescript_export.py \
-  .runtime/foxlight-skulk-capability-sdk-1.0.1.tgz
+  .runtime/foxlight-skulk-capability-sdk-1.0.4.tgz
 uv run --no-sync python tools/prepare_node_qualification.py \
   --output .runtime/selected-node
 ```

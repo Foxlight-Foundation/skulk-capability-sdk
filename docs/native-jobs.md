@@ -1,6 +1,6 @@
 # Native durable inference jobs
 
-SDK1.0.1 provides `skulk_capability_sdk.jobs`. It wraps the
+SDK 1.0.4 provides `skulk_capability_sdk.jobs`. It wraps the
 published native journal and scheduler; Python does not implement a second
 queue or recovery policy. Use the separately installed qualified native kernel
 and a compatible managed/2 host, as described in [native applications](native-application.md).

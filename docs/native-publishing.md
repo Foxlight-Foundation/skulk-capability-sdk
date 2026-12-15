@@ -1,7 +1,7 @@
 # Native candidate publishing
 
-SDK **1.0.1** and author tools **0.2.0** supply the explicit compiler-free
-native build path with the published native **0.7.0** cohort. See the
+SDK **1.0.4** and author tools **0.2.5** supply the explicit compiler-free
+native build path with the published native **0.7.2** cohort. See the
 [SDK1 package/host compatibility record](sdk1-cohort.md). The public tools contain
 authoring, artifact and signature contracts; the owner, supervisor, runtime
 installer and provider code are independently supplied. Start with the
@@ -20,7 +20,7 @@ size and platform. No legacy revision is truncated or padded.
 
 Use Python3.13 and install the public SDK, author tools and one exact public
 native wheel for your host. The workspace's `native-runtime` group selects
-[native-v0.7.0](https://github.com/Foxlight-Foundation/skulk-capability-sdk/releases/tag/native-v0.7.0).
+[native-v0.7.2](https://github.com/Foxlight-Foundation/skulk-capability-sdk/releases/tag/native-v0.7.2).
 Python and TypeScript select this same declared-discovery cohort. Separately
 issued older cohorts remain readable and independently selectable.
 No compiler, Foxlight account or publisher registration is needed to acquire
@@ -36,7 +36,8 @@ The validator does not receive a legacy Python `Manifest`.
 Build each supported platform from an exact runtime lock. That lock must include
 the separately obtained owner package and all capability dependencies. The
 [public native runtime recipes](native-runtime-acquisition.md) acquire the
-qualified owner 0.18.1 / SDK 1.0.1 / kernel 0.7.0 wheel closure anonymously.
+published owner 0.18.2 / SDK 1.0.2 / kernel 0.7.1 wheel closure anonymously; no
+public recipe yet matches SDK 1.0.4 / kernel 0.7.2.
 Use the explicit `runtime --native --recipe` path; ordinary built-in runtime
 recipes retain their legacy cohort. Your application lock and independent
 rebuild remain separate inputs to feed signing.

@@ -1,6 +1,6 @@
 # Native caller media
 
-Published native **0.7.0** supplies the caller role for `skulk.transport/2`,
+Published native **0.7.2** supplies the caller role for `skulk.transport/2`,
 first issued in0.7.0rc5. Issued profile identities remain immutable. Source and
 local qualification are separate from binary publication, high-level application
 clients and matched owner/Core installed acceptance.
@@ -8,7 +8,7 @@ clients and matched owner/Core installed acceptance.
 The Python author runtime wraps this transport in
 [`Invocation.stream`](native-application.md#call-an-exact-streaming-capability),
 including parent ownership, one pending child, schema checks and exact final
-control correlation. Use SDK1.0.1/native0.7.0 and matching host support. The typed Node
+control correlation. Use SDK 1.0.4/native 0.7.2 and matching host support. The typed Node
 API on this page remains the lower-level transport facade.
 
 Python exposes `open_transport_v2_client_stream(startup, media_call_id, mode,

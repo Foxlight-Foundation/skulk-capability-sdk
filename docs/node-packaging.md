@@ -1,7 +1,7 @@
 # Selected Node application packaging
 
-SDK1.0.1 packages native TypeScript/JavaScript applications using managed/2,
-release/3 and runtime/5, with native0.7.0 and selected Node22.23.5. Begin with the
+SDK 1.0.4 packages native TypeScript/JavaScript applications using managed/2,
+release/3 and runtime/5, with native 0.7.2 and selected Node 22.23.5. Begin with the
 [public package quickstart](native-public-quickstart.md), then the
 [author CLI](native-authoring.md) and [matched runtime](native-runtime-acquisition.md).
 SDK package publication does not qualify a new application's signed owner/Core
@@ -63,7 +63,7 @@ entry = "app.mjs"
 license = "LICENSE"
 ```
 
-Use matching1.0.1 versions of the Python SDK and the staged npm SDK. The
+Use matching 1.0.4 versions of the Python SDK and the staged npm SDK. The
 manifest must explicitly include the generated application dependency in
 `runtime_dependencies`: `skulk-node-app-` followed by the first 24 lowercase
 hex characters of SHA256 of the UTF-8 `bundle_id`. This stable namespace avoids
@@ -98,9 +98,13 @@ The upstream release is described in the
 `skulk_capability_tools.node_runtime.build_node_runtime(archive, platform, output)`
 builds that deterministic asset wheel from the exact pinned upstream archive.
 It verifies all bytes and retains upstream notices without executing the archive.
-The unchanged three selected companion wheels are published in
+The unchanged macOS ARM64 and glibc Linux x86_64/ARM64 companion wheels are
+published in
 [v0.5.13-rc.1](https://github.com/Foxlight-Foundation/skulk-capability-sdk/releases/tag/v0.5.13-rc.1).
-The [public package quickstart](native-public-quickstart.md) selects their exact
+The Windows x86_64 wheel (`skulk_node_runtime-22.23.5-py3-none-win_amd64.whl`)
+is published in
+[v1.0.4](https://github.com/Foxlight-Foundation/skulk-capability-sdk/releases/tag/v1.0.4)
+and was first issued with 1.0.3. The [public package quickstart](native-public-quickstart.md) selects their exact
 platform hashes. The separate [native runtime recipes](native-runtime-acquisition.md)
 acquire the owner/Python closure; they do not include this Node wheel or your
 application asset wheel.

@@ -1,8 +1,8 @@
 # Host-owned caller composition
 
-SDK1.0.1 native applications compose work through their invocation's typed
+SDK 1.0.4 native applications compose work through their invocation's typed
 clients. The current framework selects `skulk.composition/3` and `skulk.calls/2`
-from published native0.7.0. The host retains the original caller and current
+from published native 0.7.2. The host retains the original caller and current
 policy; application-visible metadata and proposals grant no execution authority.
 Use [native applications](native-application.md),
 [typed capability interfaces](native-capabilities.md) and the normative

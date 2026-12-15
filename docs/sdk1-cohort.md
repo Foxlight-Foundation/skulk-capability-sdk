@@ -4,9 +4,9 @@ The SDK1 author contract is frozen. Python/TypeScript **1.0.1** and author tools
 **0.2.0** are [published](https://github.com/Foxlight-Foundation/skulk-capability-sdk/releases/tag/v1.0.1).
 Native kernel **0.7.0** is [published separately](https://github.com/Foxlight-Foundation/skulk-capability-sdk/releases/tag/native-v0.7.0).
 The matched owner **0.18.1** / model-free reference **0.2.1** packages are signed
-and published through the Store. This does not complete the coordinated Skulk
-release: final consumer packages, OS-service setup and host release qualification
-remain separate gates.
+and published through the Store. Skulk **2.5.0** is the first stable release with
+the SDK1 host. Package publication does not qualify a particular installation:
+OS-service setup and host qualification remain separate gates.
 
 | Component | SDK1 target | Current boundary |
 | --- | --- | --- |
@@ -16,7 +16,7 @@ remain separate gates.
 | Native Python/Node bindings | `0.7.0` | Published on macOS ARM64 and glibc Linux x86_64/ARM64 |
 | Selected managed Node | `22.23.5` | Exact archive, executable and license identities |
 | Owner runtime | `0.18.1` | Signed Store closure; public versioned acquisition recipes |
-| Skulk host | Compatible `2.0.3` cohort | Normal install, service and caller qualification required |
+| Skulk host | Skulk `2.5.0` or later | First stable SDK1 host; normal install, service and caller qualification required |
 | Model-free reference | `0.2.1` | Published signed model-free reference; earlier inputs preserved |
 
 Start with the [public SDK1 package quickstart](native-public-quickstart.md) and

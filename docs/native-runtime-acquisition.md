@@ -1,8 +1,11 @@
 # Acquire the SDK1 native author runtime
 
-Owner **0.18.2**, SDK **1.0.2** and kernel **0.7.1** have matching, hash-pinned
-runtime recipes. Use author tools **0.2.3** from the
-[public package quickstart](native-public-quickstart.md). The
+The newest published runtime recipes acquire owner **0.18.2** with SDK **1.0.2**
+and kernel **0.7.1**. Author tools **0.2.5** from the
+[public package quickstart](native-public-quickstart.md) read them unchanged.
+The wheelhouse they produce runs that 1.0.2 closure, not SDK **1.0.4** with
+kernel **0.7.2**. Store releases built on SDK 1.0.4 use owner **0.18.3**, which
+has no public recipe yet. The
 [SDK1 cohort](sdk1-cohort.md) separates these published inputs from final
 application and Skulk-release qualification. The
 [earlier preview recipes](native-preview-runtime-acquisition.md) remain available
@@ -86,7 +89,7 @@ publisher trust document or installation approval.
 These inputs come from the signed model-free `foxlight.sdk-reference` release,
 sequence 47130759975, served by the Foxlight Store. The qualified host input is
 [Core 3e5c45943](https://github.com/Foxlight-Foundation/Skulk/tree/3e5c459435a27b8b680eaaa351dc26cc08e5c25c),
-on `Skulk` `dev`. A released Skulk version must independently support the
+on `Skulk` `dev`; stable Skulk 2.5.0 contains that commit. A released Skulk version must independently support the
 selected native cohort before it can install the runtime. Authoring without a
 compiler does not remove Core's own build and service prerequisites.
 

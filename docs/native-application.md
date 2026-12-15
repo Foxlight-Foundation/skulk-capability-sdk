@@ -1,7 +1,7 @@
 # Native Python application runtime
 
-SDK **1.0.1** provides `skulk_capability_sdk.application` and the matching
-TypeScript application framework over published native kernel **0.7.0**.
+SDK **1.0.4** provides `skulk_capability_sdk.application` and the matching
+TypeScript application framework over published native kernel **0.7.2**.
 Use the [public package quickstart](native-public-quickstart.md),
 [local author guide](native-authoring.md) and [SDK1 cohort](sdk1-cohort.md).
 The framework selects managed/2, composition/3, calls/2 and transport/2 rather

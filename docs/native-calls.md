@@ -1,8 +1,8 @@
 # Native composed-call transport
 
-SDK1.0.1 applications use typed `Invocation.call`/stream clients over
+SDK 1.0.4 applications use typed `Invocation.call`/stream clients over
 `skulk.calls/2` with original-caller `skulk.composition/3` contexts. Published
-native0.7.0 supplies the compiled readers in Python and Node. See the
+native 0.7.2 supplies the compiled readers in Python and Node. See the
 [application API](native-application.md), [caller streams](native-caller-streams.md)
 and normative [calls/2 contract](../kernel/contracts/calls-v2.json).
 A reader or context value is not execution authority; the host authenticates the

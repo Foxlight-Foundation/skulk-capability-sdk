@@ -1,7 +1,7 @@
 # TypeScript native applications
 
-The public `@foxlight/skulk-capability-sdk` **1.0.1** package uses native
-**0.7.0** and the matching Python **1.0.1** credential helper. Download its
+The public `@foxlight/skulk-capability-sdk` **1.0.4** package uses native
+**0.7.2** and the matching Python **1.0.4** credential helper. Download its
 immutable release tarball using the [public SDK1 quickstart](native-public-quickstart.md).
 No npm-registry publication or Foxlight account is assumed. The
 [SDK1 cohort](sdk1-cohort.md) identifies compatible owner/runtime requirements.
@@ -27,11 +27,11 @@ npm run check --prefix packages/typescript
 npm test --prefix packages/typescript
 mkdir -p .runtime
 npm pack ./packages/typescript --pack-destination .runtime
-uv run python tools/check_typescript_export.py .runtime/foxlight-skulk-capability-sdk-1.0.1.tgz
+uv run python tools/check_typescript_export.py .runtime/foxlight-skulk-capability-sdk-1.0.4.tgz
 ```
 
 Install that audited tarball into an author's own project with
-`npm install --ignore-scripts /path/to/foxlight-skulk-capability-sdk-1.0.1.tgz`.
+`npm install --ignore-scripts /path/to/foxlight-skulk-capability-sdk-1.0.4.tgz`.
 The package contains JavaScript and declarations, with exact public native asset
 URLs and integrity in its shrinkwrap. Installing/using it needs neither a native
 compiler nor a Foxlight publishing account. TypeScript is needed only to compile
@@ -100,7 +100,7 @@ The application receives an explicit `PythonCredentialHelper` through
 selected interpreter and its SHA256, not a program looked up on PATH. That
 interpreter must be a regular file owned by root or the application user and
 must not be group/world writable. The selected runtime must contain the matching
-public Python SDK1.0.1 reader; native
+public Python SDK 1.0.4 reader; native
 backends additionally need its `native-credentials` dependencies and OS service.
 The [selected Node packaging guide](node-packaging.md) supplies a public
 factory launcher, deterministic application/runtime wheels and the existing

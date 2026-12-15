@@ -25,8 +25,8 @@ qualification from the separately issued preview.
 - [Legacy Python author guide](docs/python-authoring.md): maintained governed
   protocol-four/runtime-two authoring and lifecycle commands.
 
-SDK1 Python/TypeScript packages target version `1.0.1`, author tools `0.2.0`, native
-kernel `0.7.0` and selected managed Node `22.23.5`. Package, owner/Core and
+SDK1 Python/TypeScript packages target version `1.0.4`, author tools `0.2.5`, native
+kernel `0.7.2` and selected managed Node `22.23.5`. Package, owner/Core and
 installed-application qualification are recorded separately. Consult the
 acquisition guide for issued artifacts and the compatible host cohort.
 
@@ -40,7 +40,7 @@ acquisition guide for issued artifacts and the compatible host cohort.
 | `CapabilityClient` | Exact descriptor observations, authorized reads and immutable inert proposals |
 | `JobDefinition`, `DurableJobs` | Native inference jobs, caller-private observations, replay reservations and recovery |
 | `credentials` | Declared credential reads with redaction, rotation and retirement |
-| `contracts`, `wire`, `storage`, `operations`, `database`, `streams` | Maintained Python contracts, IPC, protected state and governed/durable operation primitives |
+| `contracts`, `wire`, `ipc`, `storage`, `operations`, `database`, `streams` | Maintained Python contracts, IPC, protected state and governed/durable operation primitives |
 | `serving` | Bind an application server to its host-approved surface |
 
 Native composition supports read/inference work. Proposals contain request data;
@@ -48,10 +48,12 @@ they confer no approval or execution authority. Existing governed Python
 consumers retain their actual protocol-four/runtime-two interfaces. Updating
 an SDK dependency does not change an application's runtime protocol.
 
-Python3.13 is the qualified author interpreter. Native hosting is qualified on
-macOS ARM64 and glibc2.34+ Linux x86_64/ARM64. TypeScript uses Node22.18 or later
-in the Node22 line; managed packaging selects the exact Node22.23.5 assets.
-Native Windows hosting is not qualified. Local development needs no model,
+Python 3.13 is the qualified author interpreter. Native packages are published for
+macOS ARM64, glibc 2.34+ Linux x86_64/ARM64 and Windows x86_64. TypeScript uses
+Node 22.18 or later in the Node 22 line; managed packaging selects the exact
+Node 22.23.5 assets. Local author sessions run on macOS and Linux; on Windows the
+author tools install and build but do not run local sessions. See the
+[SDK1 cohort](docs/sdk1-cohort.md) for host qualification. Local development needs no model,
 GPU, fleet lease or Foxlight account. Managed installation requires compatible
 Skulk and an explicitly trusted runtime.
 

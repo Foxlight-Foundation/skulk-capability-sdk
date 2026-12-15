@@ -1,7 +1,7 @@
 # Describe capabilities, perform reads and prepare proposals
 
-Published SDK1.0.1 provides the same common interfaces in Python and
-TypeScript. It uses published native0.7.0 readers and the existing invocation
+Published SDK 1.0.4 provides the same common interfaces in Python and
+TypeScript. It uses published native 0.7.2 readers and the existing invocation
 discovery/call channels. It adds no host, credential, native execution profile,
 automatic model selection or routing.
 

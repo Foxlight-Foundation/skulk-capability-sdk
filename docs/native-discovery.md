@@ -1,12 +1,12 @@
 # Discover caller-authorized capabilities
 
-SDK1.0.1 provides typed discovery in Python and TypeScript over Core's existing
+SDK 1.0.4 provides typed discovery in Python and TypeScript over Core's existing
 `GET /v1/native-inference` API. Supply a Skulk client key enrolled in **Settings →
 Inference access**. Core returns only the ready destinations permitted to that
 client. An enrolled client with no permitted destinations receives an empty
 directory. A revoked or invalid key is refused.
 
-Use published native0.7.0 with the matching SDK1.0.1 reader
+Use published native 0.7.2 with the matching SDK 1.0.4 reader
 and a compatible Core host; the [installed author setup](native-authoring.md#configure-and-authorize-an-installed-application)
 explains host and caller prerequisites. Provider account tokens stay in their
 capability. A directory observation grants no authority and does not replace

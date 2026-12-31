@@ -30,6 +30,15 @@ kernel `0.7.2` and selected managed Node `22.23.5`. Package, owner/Core and
 installed-application qualification are recorded separately. Consult the
 acquisition guide for issued artifacts and the compatible host cohort.
 
+## Post-quantum signatures
+
+Skulk is adding post-quantum signatures and key exchange, with a target of
+mid-February 2027. Applications built with this SDK need no change: the
+contracts and the local connection to Skulk stay the same, and the Skulk Apps
+store signs Store releases. If you publish your own HTTPS feed, we will publish
+the steps to add a post-quantum key before mid-February. See the
+[developer guide](https://developers.foxlight.ai/post-quantum/).
+
 ## Interfaces
 
 | Module / interface | Purpose |
